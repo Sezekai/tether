@@ -398,7 +398,7 @@ class _TitleBarState extends State<TitleBar> with WindowListener {
   void initState() {
     super.initState();
     windowManager.addListener(this);
-    windowManager.isMaximized().then((v) => mounted ? setState(() => maxed = v) : null);
+    windowManager.isMaximized().then((v) => mounted ? setState(() => maxed = v) : null).catchError((Object _) => null); // no window in tests
   }
 
   @override
