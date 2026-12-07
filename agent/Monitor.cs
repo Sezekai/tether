@@ -11,6 +11,7 @@ public static unsafe class Monitor
 {
     const int HistoryLength = 60;
     static readonly object Gate = new();
+    static readonly object SampleGate = new();
     static long _wantedAt = -100_000;
     static Thread? _thread;
     static readonly AutoResetEvent WakeUp = new(false);
@@ -33,7 +34,12 @@ public static unsafe class Monitor
     {
         bool first = Environment.TickCount64 - Interlocked.Read(ref _wantedAt) > 15000;
         Interlocked.Exchange(ref _wantedAt, Environment.TickCount64);
-        if (first) { WakeUp.Set(); Thread.Sleep(350); }
+        if (first)
+        {
+            // Two quick readings now, so the first answer already has real numbers (CPU needs two).
+            lock (SampleGate) { try { Sample(); Thread.Sleep(300); Sample(); } catch (Exception ex) { Log.Warn($"Measuring the PC failed: {ex.Message}"); } }
+            WakeUp.Set();
+        }
         lock (Gate)
         {
             Native.GetSystemPowerStatus(out var ps);
@@ -55,7 +61,7 @@ public static unsafe class Monitor
                 WakeUp.WaitOne();
                 continue;
             }
-            try { Sample(); } catch (Exception ex) { Log.Warn($"Measuring the PC failed: {ex.Message}"); }
+            lock (SampleGate) { try { Sample(); } catch (Exception ex) { Log.Warn($"Measuring the PC failed: {ex.Message}"); } }
             WakeUp.WaitOne(1000);
         }
     }

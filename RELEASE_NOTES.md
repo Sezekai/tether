@@ -1,3 +1,11 @@
+# Tether 1.0.1
+
+- The System screen shows real numbers straight away, instead of zeros for its first second.
+
+If you already have 1.0.0: quit Tether from the tray, replace the `App` folder, and start `App\Tether.exe` again. Install the new APK over the old one.
+
+---
+
 # Tether 1.0.0
 
 The first version: the PC helper, the Tether window and the phone app.
