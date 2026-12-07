@@ -1,0 +1,208 @@
+name: Build and release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.0
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Run the tests
+        run: flutter test
+
+      - name: Read the version
+        id: ver
+        shell: pwsh
+        run: |
+          $line = Select-String -Path pubspec.yaml -Pattern '^version:\s*([0-9]+\.[0-9]+\.[0-9]+)' | Select-Object -First 1
+          $v = $line.Matches[0].Groups[1].Value
+          "version=$v" >> $env:GITHUB_OUTPUT
+          Write-Host "Version $v"
+
+      - name: Build the helper (Native AOT)
+        shell: pwsh
+        run: dotnet publish agent/Tether.Agent.csproj -c Release -r win-x64 -p:Version=${{ steps.ver.outputs.version }} -o build/agent
+
+      - name: Build the window
+        run: flutter build windows --release --dart-define=TETHER_VERSION=${{ steps.ver.outputs.version }}
+
+      - name: Put the package together
+        shell: pwsh
+        run: |
+          $app = "package\Tether\App"
+          New-Item -ItemType Directory -Force -Path "$app\Window" | Out-Null
+          Copy-Item "build\agent\Tether.exe" $app
+          Copy-Item -Recurse "build\windows\x64\runner\Release\*" "$app\Window"
+          Copy-Item "assets\fonts\Nunito-OFL.txt", "assets\fonts\Fredoka-OFL.txt", "assets\fonts\JetBrainsMono-OFL.txt" $app
+          Get-ChildItem $app | Format-Table Name, Length
+          $mb = [math]::Round((Get-Item "$app\Tether.exe").Length / 1MB, 1)
+          Write-Host "Helper size: $mb MB"
+
+      - name: Self-test the helper
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP "tether-root"
+          $data = Join-Path $env:RUNNER_TEMP "tether-data-agent"
+          New-Item -ItemType Directory -Force -Path $root, $data | Out-Null
+          $env:TETHER_ROOT = $root
+          $env:TETHER_DATA = $data
+          $env:TETHER_PORT = "47900"
+          $p = Start-Process -FilePath "package\Tether\App\Tether.exe" -ArgumentList "--selftest" -PassThru
+          if (-not $p.WaitForExit(180000)) { $p.Kill(); Write-Host "Self-test timed out"; Get-Content (Get-ChildItem "$data\logs\tether-*.log" | Select-Object -First 1); exit 1 }
+          $report = Join-Path $data "logs\agent-selftest.txt"
+          if (Test-Path $report) { Get-Content $report } else { Write-Host "No report"; Get-ChildItem -Recurse $data | Format-Table FullName; Get-Content (Get-ChildItem "$data\logs\*.log" | Select-Object -First 1); exit 1 }
+          if ($p.ExitCode -ne 0) { Write-Host "Helper self-test failed (exit $($p.ExitCode))"; Get-Content (Get-ChildItem "$data\logs\tether-*.log" | Select-Object -First 1); exit 1 }
+
+      - name: Self-test the window against the running helper
+        shell: pwsh
+        run: |
+          $root = Join-Path $env:RUNNER_TEMP "tether-root2"
+          $data = Join-Path $env:RUNNER_TEMP "tether-data"
+          New-Item -ItemType Directory -Force -Path $root, $data | Out-Null
+          $env:TETHER_ROOT = $root
+          $env:TETHER_DATA = $data
+          $env:TETHER_PORT = "47901"
+          $helper = Start-Process -FilePath "package\Tether\App\Tether.exe" -ArgumentList "--startup" -PassThru
+          $p = Start-Process -FilePath "package\Tether\App\Window\TetherWindow.exe" -ArgumentList "--selftest" -PassThru
+          $ok = $p.WaitForExit(300000)
+          if (-not $ok) { $p.Kill() }
+          $mem = [math]::Round($helper.WorkingSet64 / 1MB, 1)
+          Write-Host "Helper memory while the window was busy: $mem MB"
+          Stop-Process -Id $helper.Id -Force -ErrorAction SilentlyContinue
+          $report = Join-Path $data "logs\window-selftest.txt"
+          if (Test-Path $report) { Get-Content $report } else { Write-Host "No report"; Get-ChildItem -Recurse "$data\logs" | Format-Table FullName, Length }
+          Get-ChildItem "$data\logs" -Filter "selftest-*.png" | ForEach-Object { Write-Host "Screenshot: $($_.Name) $($_.Length) bytes" }
+          New-Item -ItemType Directory -Force -Path shots | Out-Null
+          Copy-Item "$data\logs\selftest-*.png" shots -ErrorAction SilentlyContinue
+          Get-ChildItem "$data\logs" -Filter "window-*.log" | ForEach-Object { Write-Host "--- $($_.Name)"; Get-Content $_.FullName -Tail 60 }
+          if (-not $ok) { Write-Host "Window self-test timed out"; exit 1 }
+          if ($p.ExitCode -ne 0) { Write-Host "Window self-test failed (exit $($p.ExitCode))"; exit 1 }
+
+      - name: Keep the self-test screenshots for a day
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: screenshots
+          path: shots/
+          retention-days: 1
+          if-no-files-found: ignore
+
+      - name: Zip
+        shell: pwsh
+        run: |
+          $v = "${{ steps.ver.outputs.version }}"
+          Compress-Archive -Path "package\Tether" -DestinationPath "Tether-v$v-windows.zip" -CompressionLevel Optimal
+          Get-Item "Tether-v$v-windows.zip" | Format-Table Name, Length
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows
+          path: Tether-v${{ steps.ver.outputs.version }}-windows.zip
+          retention-days: 1
+
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.0
+          cache: true
+
+      - name: Install dependencies
+        run: flutter pub get
+
+      - name: Read the version
+        id: ver
+        run: echo "version=$(grep -oP '^version:\s*\K[0-9]+\.[0-9]+\.[0-9]+' pubspec.yaml)" >> "$GITHUB_OUTPUT"
+
+      - name: Signing key
+        env:
+          KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            echo "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/tether.jks"
+            alias="$KEY_ALIAS"
+            if [ -z "$alias" ]; then
+              alias=$(keytool -list -keystore "$RUNNER_TEMP/tether.jks" -storepass "$KEYSTORE_PASSWORD" 2>/dev/null | grep -i "PrivateKeyEntry" | head -1 | cut -d, -f1)
+            fi
+            echo "TETHER_KEYSTORE=$RUNNER_TEMP/tether.jks" >> "$GITHUB_ENV"
+            echo "TETHER_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD" >> "$GITHUB_ENV"
+            echo "TETHER_KEY_ALIAS=$alias" >> "$GITHUB_ENV"
+            echo "Signing with the release key (alias: $alias)."
+          else
+            echo "::warning::No ANDROID_KEYSTORE secret, so this APK is signed with a throwaway key and won't install over other builds."
+          fi
+
+      - name: Build the APK
+        run: |
+          flutter build apk --release --target-platform android-arm64 --dart-define=TETHER_VERSION=${{ steps.ver.outputs.version }}
+          cp build/app/outputs/flutter-apk/app-release.apk "Tether-v${{ steps.ver.outputs.version }}-android.apk"
+          ls -la *.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android
+          path: Tether-v${{ steps.ver.outputs.version }}-android.apk
+          retention-days: 1
+
+  release:
+    needs: [windows, android]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: android
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          v="v$(grep -oP '^version:\s*\K[0-9]+\.[0-9]+\.[0-9]+' pubspec.yaml)"
+          ls -la *.zip *.apk
+          if gh release view "$v" > /dev/null 2>&1; then
+            echo "Release $v already exists. Raise the version in pubspec.yaml to publish a new one."
+            exit 0
+          fi
+          gh release create "$v" Tether-*-windows.zip Tether-*-android.apk --title "Tether $v" --notes-file RELEASE_NOTES.md --target "$GITHUB_SHA"
