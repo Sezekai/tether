@@ -107,8 +107,11 @@ class _Welcome extends StatelessWidget {
 
 class _StatusCard extends StatelessWidget {
   const _StatusCard();
+  // Listens itself: a const widget isn't rebuilt by its parent when the PC's state changes.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(listenable: Conn.I, builder: (c, _) => _build(c));
+
+  Widget _build(BuildContext context) {
     final c = Conn.I;
     final info = c.info;
     final wake = c.wake;
@@ -296,7 +299,7 @@ class _PowerCard extends StatelessWidget {
             child: Column(children: [
               Bubble(i, c, size: 48),
               const SizedBox(height: 6),
-              Text(label, style: t.tiny.copyWith(color: t.sec), textAlign: TextAlign.center),
+              FittedBox(fit: BoxFit.scaleDown, child: Text(label, maxLines: 1, style: t.tiny.copyWith(color: t.sec), textAlign: TextAlign.center)),
             ]),
           ),
         );
@@ -315,8 +318,11 @@ class _PowerCard extends StatelessWidget {
 
 class _SleepAgainCard extends StatelessWidget {
   const _SleepAgainCard();
+  // Listens itself: a const widget isn't rebuilt by its parent when the PC's state changes.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(listenable: Conn.I, builder: (c, _) => _build(c));
+
+  Widget _build(BuildContext context) {
     final s = Conn.I.info?.settings;
     if (s == null) return const SizedBox.shrink();
     Future<void> set(Map<String, Object?> patch) async {
@@ -339,15 +345,12 @@ class _SleepAgainCard extends StatelessWidget {
         if (s.sleepAgainEnabled)
           Padding(
             padding: const EdgeInsets.only(left: 32, top: 4),
-            child: SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: Seg<int>(
+            child: Seg<int>(
                 value: s.sleepAgainMinutes,
                 colour: Section.home.colour,
                 options: const [(5, '5 min'), (10, '10 min'), (20, '20 min'), (30, '30 min'), (60, '1 hour')],
                 onChanged: (v) => set({'sleepAgainMinutes': v}),
               ),
-            ),
           ),
       ]),
     );
@@ -358,8 +361,11 @@ class _SleepAgainCard extends StatelessWidget {
 
 class _PcHome extends StatelessWidget {
   const _PcHome();
+  // Listens itself: a const widget isn't rebuilt by its parent when the PC's state changes.
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(listenable: Conn.I, builder: (c, _) => _build(c));
+
+  Widget _build(BuildContext context) {
     final c = Conn.I;
     final info = c.info;
     return PageFrame(

@@ -214,7 +214,7 @@ class _ShellState extends State<Shell> {
               body: Stack(children: [
                 Positioned.fill(child: wide ? _DesktopFrame() : _PhoneFrame()),
                 if (Nav.I.keysOpen) const KeysPopup(),
-                ToastLayer(bottom: wide ? 52 : 104),
+                ToastLayer(bottom: wide ? 52 : 84 + MediaQuery.paddingOf(context).bottom),
               ]),
             ),
           ),
@@ -233,76 +233,65 @@ class _PhoneFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final s = Nav.I.section;
-    final inDock = Nav.I.sections.contains(s);
-    return Stack(children: [
-      Positioned.fill(
-        child: SafeArea(
-          bottom: false,
-          child: AnimatedSwitcher(
-            duration: Duration(milliseconds: t.motion ? 220 : 0),
-            switchInCurve: Curves.easeOutCubic,
-            transitionBuilder: (child, a) => FadeTransition(
-              opacity: a,
-              child: SlideTransition(position: Tween(begin: const Offset(0, 0.02), end: Offset.zero).animate(a), child: child),
+    return Column(children: [
+      Expanded(
+        child: Stack(children: [
+          Positioned.fill(
+            child: SafeArea(
+              bottom: false,
+              child: AnimatedSwitcher(
+                duration: Duration(milliseconds: t.motion ? 220 : 0),
+                switchInCurve: Curves.easeOutCubic,
+                transitionBuilder: (child, a) => FadeTransition(
+                  opacity: a,
+                  child: SlideTransition(position: Tween(begin: const Offset(0, 0.02), end: Offset.zero).animate(a), child: child),
+                ),
+                child: KeyedSubtree(key: ValueKey(s), child: pageFor(s)),
+              ),
             ),
-            child: KeyedSubtree(key: ValueKey(s), child: pageFor(s)),
           ),
-        ),
+          if (Nav.I.logOpen) const Positioned(left: 0, right: 0, bottom: 0, height: 360, child: LogDrawer()),
+          const Positioned(left: 0, right: 0, bottom: 8, child: _TransferBubble()),
+        ]),
       ),
-      if (Nav.I.logOpen) const Positioned(left: 0, right: 0, bottom: 0, height: 360, child: LogDrawer()),
-      Positioned(
-        left: 0,
-        right: 0,
-        bottom: 0,
-        child: SafeArea(
-          top: false,
-          child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const _TransferBubble(),
-            if (inDock) _Dock(),
-          ]),
-        ),
-      ),
+      _BottomBar(),
     ]);
   }
 }
 
-/// The floating candy dock at the bottom of the phone.
-class _Dock extends StatelessWidget {
+/// The bar along the bottom of the phone, edge to edge. The current screen's icon sits in a bubble of its colour.
+class _BottomBar extends StatelessWidget {
   // ignore: prefer_const_constructors_in_immutables
-  _Dock();
+  _BottomBar();
   @override
   Widget build(BuildContext context) {
+    final inset = MediaQuery.paddingOf(context).bottom;
     return Container(
-      margin: const EdgeInsets.fromLTRB(14, 6, 14, 12),
-      padding: const EdgeInsets.all(6),
-      decoration: BoxDecoration(
-        color: t.raised,
-        borderRadius: BorderRadius.circular(30),
-        border: Border.all(color: t.line2),
-        boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.45), blurRadius: 24, offset: const Offset(0, 10))],
-      ),
+      padding: EdgeInsets.only(top: 6, bottom: 6 + inset),
+      decoration: BoxDecoration(color: t.panel, border: Border(top: BorderSide(color: t.line))),
       child: Row(children: [
         for (final s in Nav.I.sections)
           Expanded(
-            flex: s == Nav.I.section ? 5 : 3,
             child: Bouncy(
               onTap: () => Nav.I.go(s),
-              child: AnimatedContainer(
-                duration: Duration(milliseconds: t.motion ? 240 : 0),
-                curve: Curves.easeOutBack,
-                height: 48,
-                decoration: BoxDecoration(
-                  color: s == Nav.I.section ? Color.lerp(t.raised, s.colour, 0.22) : Colors.transparent,
-                  borderRadius: BorderRadius.circular(24),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                AnimatedContainer(
+                  duration: Duration(milliseconds: t.motion ? 220 : 0),
+                  curve: Curves.easeOutBack,
+                  width: s == Nav.I.section ? 58 : 40,
+                  height: 32,
+                  decoration: BoxDecoration(
+                    color: s == Nav.I.section ? Color.lerp(t.panel, s.colour, 0.24) : Colors.transparent,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Icon(s.icon, size: 22, color: s == Nav.I.section ? s.colour : t.faint),
                 ),
-                child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                  Icon(s.icon, size: 22, color: s == Nav.I.section ? s.colour : t.faint),
-                  if (s == Nav.I.section) ...[
-                    const SizedBox(width: 6),
-                    Flexible(child: Text(s.label, overflow: TextOverflow.clip, maxLines: 1, style: t.label.copyWith(color: s.colour))),
-                  ],
-                ]),
-              ),
+                const SizedBox(height: 3),
+                Text(s.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: t.tiny.copyWith(fontSize: 11.5, color: s == Nav.I.section ? t.text : t.faint, fontWeight: s == Nav.I.section ? FontWeight.w800 : FontWeight.w600)),
+              ]),
             ),
           ),
       ]),
@@ -310,7 +299,7 @@ class _Dock extends StatelessWidget {
   }
 }
 
-/// While files are copying, a little progress bubble floats above the dock.
+/// While files are copying, a little progress bubble floats just above the bottom bar.
 class _TransferBubble extends StatelessWidget {
   const _TransferBubble();
   @override
@@ -758,9 +747,8 @@ class KeysPopup extends StatelessWidget {
               ),
               child: SingleChildScrollView(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                  Row(mainAxisSize: MainAxisSize.min, children: [
+                  Wrap(spacing: 12, crossAxisAlignment: WrapCrossAlignment.center, children: [
                     Text('Keyboard shortcuts', style: t.heading),
-                    const SizedBox(width: 12),
                     Text('K or Esc closes', style: t.small),
                   ]),
                   const SizedBox(height: 14),

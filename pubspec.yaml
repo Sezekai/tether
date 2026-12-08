@@ -4,7 +4,7 @@ publish_to: 'none'
 
 # The one place the version lives. The PC helper (agent/Tether.Agent.csproj) is
 # kept at the same number by the build.
-version: 1.0.1+2
+version: 1.0.2+3
 
 environment:
   sdk: ^3.14.0

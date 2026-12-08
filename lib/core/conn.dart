@@ -84,9 +84,16 @@ class Conn extends ChangeNotifier {
     _start();
   }
 
+  bool _again = false;
+
   Future<void> check() async {
     final a = api;
-    if (a == null || _checking) return;
+    if (a == null) return;
+    if (_checking) {
+      // A check is already running: run another as soon as it ends, so a change just made shows up.
+      _again = true;
+      return;
+    }
     _checking = true;
     try {
       final i = await a.info();
@@ -113,6 +120,10 @@ class Conn extends ChangeNotifier {
     } finally {
       _checking = false;
       notifyListeners();
+      if (_again) {
+        _again = false;
+        unawaited(check());
+      }
     }
   }
 

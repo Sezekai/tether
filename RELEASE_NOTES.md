@@ -1,3 +1,19 @@
+# Tether 1.0.2
+
+**Phone**
+- "Sleep again when done" now switches off and its times can be changed (the card wasn't redrawing after a change).
+- The bottom bar is now a regular bar along the bottom edge, with no gap.
+- Files open full screen. Swipe left and right for the other files in the folder, and swipe down anywhere to close.
+- Pictures and videos have a black full-screen view with nothing else on screen (tap the picture, or the full-screen button). Swipe between files there too; pinch or double-tap to zoom pictures.
+- The file actions are now same-size tiles, four to a row, and Copy path matches the rest.
+- Apps: open apps are listed first ("Open now"), on Home too.
+- Layout fixes everywhere: choices wrap onto the next line instead of being cut off, wide buttons move under their label on narrow screens, long titles shrink to fit, and Files' buttons sit on their own line under the folder trail. Very large system text is capped a little (Tether has its own Text size in Look).
+
+**PC window**
+- More space above each page's heading.
+
+---
+
 # Tether 1.0.1
 
 - The System screen shows real numbers straight away, instead of zeros for its first second.

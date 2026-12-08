@@ -111,15 +111,12 @@ class _SettingsPageState extends State<SettingsPage> {
                   if (s.sleepAgainEnabled)
                     Padding(
                       padding: const EdgeInsets.only(bottom: 6),
-                      child: SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Seg<int>(
+                      child: Seg<int>(
                           value: s.sleepAgainMinutes,
                           colour: Section.settings.colour,
                           options: const [(5, '5 min'), (10, '10 min'), (20, '20 min'), (30, '30 min'), (60, '1 hour')],
                           onChanged: (v) => _patch({'sleepAgainMinutes': v}),
                         ),
-                      ),
                     ),
                 ]),
                 if (c.isPcWindow) _folders(s),

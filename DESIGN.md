@@ -67,6 +67,7 @@ State colours (`ok`, `warn`, `danger`) still mean only state.
 - **Cards:** 24 px corners, 1 px border, and a soft diagonal wash of their colour when they have one. No drop shadows on cards.
 - **Bubbles:** icons sit in rounded-square bubbles (34% radius) tinted with their colour. Screen titles, app icons, power buttons and stat cards all use them.
 - **Buttons:** fully round. Primary = the candy gradient with a darker 3 px edge below (Candy style). Normal = `raised2` with a 2 px darker edge. Ghost, tinted (a colour wash with a coloured border), danger-ghost and danger.
+- **Choices** (a few options): candy chips that wrap onto the next line, the chosen one tinted with a tick. Never cut off.
 - **Pills:** fully round, coloured text on a tint of their colour, with a dot; the dot breathes when something is happening.
 - **Open switch:** each app tile has a chunky switch: off is grey with a play icon; on is the app's colour with a power icon; a spinner while opening or closing.
 - **Things that float** (the dock, dialogs, sheets, toasts, the transfer bubble) have soft shadows. Glow is not used.
@@ -75,8 +76,9 @@ State colours (`ok`, `warn`, `danger`) still mean only state.
 
 **Phone**
 - A big friendly title: the section bubble, the title in Fredoka 25 px, one line on what the screen does.
-- A **floating candy dock** at the bottom: five items (Home, Apps, Files, Clipboard, System). The active item grows into a coloured bubble with its label.
-- While files copy, a **transfer bubble** floats above the dock with a bar, %, elapsed and time left. Tap it for all copies.
+- A **bottom bar** along the bottom edge (no gap): five items (Home, Apps, Files, Clipboard, System), each an icon with its label; the current one sits in a bubble of its section colour.
+- While files copy, a **transfer bubble** floats just above the bar with a bar, %, elapsed and time left. Tap it for all copies.
+- **Files open full screen:** swipe left and right through the folder, swipe down anywhere to close. Pictures and videos have a black full-screen view with nothing else on screen. Actions are same-size tiles, four to a row.
 - Sheets slide up from the bottom with a grab handle.
 - Settings and Look open from Home's tune button (and S).
 

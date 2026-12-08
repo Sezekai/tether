@@ -10,6 +10,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tether/core/conn.dart';
 import 'package:tether/core/store.dart';
 import 'package:tether/core/transfers.dart';
+import 'package:tether/ui/apps_page.dart';
+import 'package:tether/ui/preview_sheet.dart';
 import 'package:tether/ui/shell.dart';
 import 'package:tether/ui/theme.dart';
 
@@ -57,11 +59,12 @@ void main() {
     Transfers.I.cacheDir = tmp.path;
   });
 
-  Future<void> run(WidgetTester tester, {required bool phone}) async {
-    final size = phone ? const Size(412, 915) : const Size(1440, 900);
-    tester.view.physicalSize = size;
+  Future<void> run(WidgetTester tester, {required bool phone, Size? size, double textScale = 1, String prefix = ''}) async {
+    tester.view.physicalSize = size ?? (phone ? const Size(412, 915) : const Size(1440, 900));
     tester.view.devicePixelRatio = 1;
+    tester.platformDispatcher.textScaleFactorTestValue = textScale;
     addTearDown(tester.view.reset);
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
 
     final api = DemoApi(isLocal: !phone);
     final c = Conn.I;
@@ -76,12 +79,20 @@ void main() {
     final key = GlobalKey();
     await tester.pumpWidget(RepaintBoundary(
       key: key,
-      child: MaterialApp(debugShowCheckedModeBanner: false, theme: Look.I.material, home: const Shell()),
+      child: MaterialApp(
+        debugShowCheckedModeBanner: false,
+        theme: Look.I.material,
+        builder: (context, child) {
+          final mq = MediaQuery.of(context);
+          return MediaQuery(data: mq.copyWith(textScaler: mq.textScaler.clamp(minScaleFactor: 0.9, maxScaleFactor: 1.15)), child: child!);
+        },
+        home: const Shell(),
+      ),
     ));
     final sections = phone
         ? [Section.home, Section.apps, Section.files, Section.clipboard, Section.system, Section.settings, Section.look]
         : [Section.home, Section.apps, Section.files, Section.system, Section.settings, Section.look];
-    final prefix = phone ? 'phone' : 'pc';
+    prefix = prefix.isNotEmpty ? prefix : (phone ? 'phone' : 'pc');
     for (final s in sections) {
       Nav.I.go(s);
       await tester.pump();
@@ -98,6 +109,18 @@ void main() {
       c.wake = null;
       c.status = PcStatus.online;
     }
+    // An app's sheet, and the file viewer
+    Nav.I.go(Section.apps);
+    await tester.pump(const Duration(milliseconds: 300));
+    showAppSheet(tester.element(find.byType(Shell)), 'a1', candyColours[0]);
+    await _shot(tester, key, '$prefix-app-sheet');
+    Navigator.of(tester.element(find.byType(Shell))).pop();
+    await tester.pump(const Duration(milliseconds: 400));
+    final files = (await api.list(r'E:\Pictures')).entries;
+    showPreview(tester.element(find.byType(Shell)), files, files.indexWhere((f) => f.name == 'notes.txt'));
+    await _shot(tester, key, '$prefix-viewer');
+    Navigator.of(tester.element(find.byType(Shell))).pop();
+    await tester.pump(const Duration(milliseconds: 400));
     Nav.I.toggle('keys');
     await _shot(tester, key, '$prefix-keys');
     Nav.I.toggle('keys');
@@ -108,4 +131,6 @@ void main() {
 
   testWidgets('phone screens', (tester) => run(tester, phone: true));
   testWidgets('PC window screens', (tester) => run(tester, phone: false));
+  // A narrow phone with big system text, drawn very tall so whole pages are built (any overflow fails the test).
+  testWidgets('narrow phone, big text, whole pages', (tester) => run(tester, phone: true, size: const Size(360, 2600), textScale: 1.3, prefix: 'tall'));
 }

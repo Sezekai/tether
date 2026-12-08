@@ -116,13 +116,22 @@ class _AppsPageState extends State<AppsPage> with _Feed {
                 Empty(Icons.apps_rounded, 'No apps yet. Add the programs you want to open from here, like Shiori, Ginkgo or Claude.',
                     colour: Section.apps.colour, action: Btn('Add an app', kind: BtnKind.primary, icon: Icons.add_rounded, onTap: () => showAddApp(context)))
               else
-                LayoutBuilder(builder: (_, c) {
-                  final cols = (c.maxWidth / 250).floor().clamp(1, 5);
-                  final w = (c.maxWidth - 12 * (cols - 1)) / cols;
-                  return Wrap(spacing: 12, runSpacing: 12, children: [
-                    for (final a in apps) SizedBox(width: w, child: AppTile(app: a, colour: appColour(a, apps))),
-                  ]);
-                }),
+                ...() {
+                  // Open (and opening or closing) apps first, then the rest.
+                  final open = apps.where((a) => a.isOpen || a.busy).toList();
+                  final closed = apps.where((a) => !(a.isOpen || a.busy)).toList();
+                  Widget grid(List<AppInfo> list) => LayoutBuilder(builder: (_, c) {
+                        final cols = (c.maxWidth / 250).floor().clamp(1, 5);
+                        final w = (c.maxWidth - 12 * (cols - 1)) / cols;
+                        return Wrap(spacing: 12, runSpacing: 12, children: [
+                          for (final a in list) SizedBox(width: w, child: AppTile(app: a, colour: appColour(a, apps))),
+                        ]);
+                      });
+                  return [
+                    if (open.isNotEmpty) ...[Heading('Open now'), grid(open), const SizedBox(height: 18)],
+                    if (closed.isNotEmpty) ...[if (open.isNotEmpty) Heading('Not open'), grid(closed)],
+                  ];
+                }(),
             ],
           );
         },
@@ -151,7 +160,9 @@ class _QuickAppsState extends State<QuickApps> with _Feed {
             final cols = (c.maxWidth / 250).floor().clamp(1, 4);
             final w = (c.maxWidth - 12 * (cols - 1)) / cols;
             return Wrap(spacing: 12, runSpacing: 12, children: [
-              for (final a in apps.take(6)) SizedBox(width: w, child: AppTile(app: a, colour: appColour(a, apps), compact: true)),
+              // Open apps first.
+              for (final a in [...apps.where((a) => a.isOpen || a.busy), ...apps.where((a) => !(a.isOpen || a.busy))].take(6))
+                SizedBox(width: w, child: AppTile(app: a, colour: appColour(a, apps), compact: true)),
             ]);
           });
         },
@@ -376,15 +387,12 @@ class _AppSheetState extends State<_AppSheet> with _Feed {
               const SizedBox(height: 16),
               Text('Close it when nothing is connected for', style: t.label),
               const SizedBox(height: 6),
-              SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Seg<int>(
+              Seg<int>(
                   value: a.autoCloseMinutes,
                   colour: c,
                   options: const [(0, 'Never'), (15, '15 min'), (30, '30 min'), (60, '1 hour'), (120, '2 hours')],
                   onChanged: (v) => _save(a, {'autoCloseMinutes': v}),
                 ),
-              ),
               const SizedBox(height: 4),
               Text('Only when Tether opened it, so it never closes something you opened at the PC.', style: t.small),
               const SizedBox(height: 16),

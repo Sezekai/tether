@@ -244,9 +244,14 @@ class ScreenTitle extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(title ?? section.label, style: t.title, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  // Long names shrink to fit rather than being cut off.
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(title ?? section.label, style: t.title, maxLines: 1),
+                  ),
                   const SizedBox(height: 2),
-                  Text(subtitle, style: t.small, maxLines: 1, overflow: TextOverflow.ellipsis),
+                  Text(subtitle, style: t.small, maxLines: 2, overflow: TextOverflow.ellipsis),
                 ],
               ),
             ),
@@ -567,30 +572,41 @@ class Empty extends StatelessWidget {
 
 /// A row with a label, an explanation and a control on the right (settings, sheets).
 class Row2 extends StatelessWidget {
-  const Row2(this.label, {super.key, this.sub, this.trailing, this.onTap, this.icon, this.colour});
+  const Row2(this.label, {super.key, this.sub, this.trailing, this.onTap, this.icon, this.colour, this.stack = false});
   final String label;
   final String? sub;
   final Widget? trailing;
   final VoidCallback? onTap;
   final IconData? icon;
   final Color? colour;
+
+  /// Puts the trailing buttons under the text when the row is narrow (phone), instead of squeezing the text.
+  final bool stack;
+
   @override
-  Widget build(BuildContext context) {
-    final row = Padding(
-      padding: const EdgeInsets.symmetric(vertical: 9),
-      child: Row(children: [
-        if (icon != null) ...[Icon(icon, color: colour ?? t.sec, size: 20), const SizedBox(width: 12)],
-        Expanded(
-          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-            Text(label, style: t.label.copyWith(color: colour ?? t.text)),
-            if (sub != null && sub!.isNotEmpty) ...[const SizedBox(height: 2), Text(sub!, style: t.small)],
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final tr = trailing;
+        // Wide trailing controls (several buttons, or a long label) go under the text on a narrow screen.
+        final wideTrailing = stack || tr is Wrap || tr is Row || (tr is Btn && tr.label.length > 8);
+        final under = wideTrailing && tr != null && box.maxWidth < 520;
+        final text = Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(label, style: t.label.copyWith(color: colour ?? t.text)),
+          if (sub != null && sub!.isNotEmpty) ...[const SizedBox(height: 2), Text(sub!, style: t.small)],
+          if (under) ...[const SizedBox(height: 8), trailing!],
+        ]);
+        final row = Padding(
+          padding: const EdgeInsets.symmetric(vertical: 9),
+          child: Row(crossAxisAlignment: under ? CrossAxisAlignment.start : CrossAxisAlignment.center, children: [
+            if (icon != null) ...[
+              Padding(padding: EdgeInsets.only(top: under ? 1 : 0), child: Icon(icon, color: colour ?? t.sec, size: 20)),
+              const SizedBox(width: 12),
+            ],
+            Expanded(child: text),
+            if (trailing != null && !under) ...[const SizedBox(width: 12), trailing!],
           ]),
-        ),
-        if (trailing != null) ...[const SizedBox(width: 12), trailing!],
-      ]),
-    );
-    return onTap == null ? row : Bouncy(onTap: onTap, scale: 0.985, child: row);
-  }
+        );
+        return onTap == null ? row : Bouncy(onTap: onTap, scale: 0.985, child: row);
+      });
 }
 
 class Toggle extends StatelessWidget {
@@ -601,7 +617,8 @@ class Toggle extends StatelessWidget {
   Widget build(BuildContext context) => Switch(value: value, onChanged: onChanged);
 }
 
-/// A segmented choice in a rounded track.
+/// A choice of a few options, as candy chips that wrap onto the next line when space runs out
+/// (so no label is ever cut off on a narrow phone).
 class Seg<T> extends StatelessWidget {
   const Seg({super.key, required this.value, required this.options, required this.onChanged, this.colour});
   final T value;
@@ -611,25 +628,26 @@ class Seg<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = colour ?? t.acc;
-    return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(color: t.field, borderRadius: BorderRadius.circular(99), border: Border.all(color: t.line)),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        for (final (v, label) in options)
-          Bouncy(
-            onTap: () => onChanged(v),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 160),
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-              decoration: BoxDecoration(
-                color: v == value ? Color.lerp(t.raised2, c, 0.25) : null,
-                borderRadius: BorderRadius.circular(99),
-              ),
-              child: Text(label, style: t.small.copyWith(color: v == value ? t.text : t.sec, fontWeight: FontWeight.w700)),
+    return Wrap(spacing: 6, runSpacing: 6, children: [
+      for (final (v, label) in options)
+        Bouncy(
+          onTap: () => onChanged(v),
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 160),
+            constraints: const BoxConstraints(minHeight: 34),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
+            decoration: BoxDecoration(
+              color: v == value ? Color.lerp(t.raised2, c, 0.28) : t.field,
+              borderRadius: BorderRadius.circular(99),
+              border: Border.all(color: v == value ? c.withValues(alpha: 0.7) : t.line2, width: v == value ? 1.5 : 1),
             ),
+            child: Row(mainAxisSize: MainAxisSize.min, children: [
+              if (v == value) ...[Icon(Icons.check_rounded, size: 15, color: c), const SizedBox(width: 5)],
+              Flexible(child: Text(label, style: t.small.copyWith(color: v == value ? t.text : t.sec, fontWeight: FontWeight.w700))),
+            ]),
           ),
-      ]),
-    );
+        ),
+    ]);
   }
 }
 
@@ -948,4 +966,18 @@ Color fileColour(String ext, bool dir) {
   if (i == Icons.picture_as_pdf_rounded) return const Color(0xFFFF8F6B);
   if (i == Icons.inventory_2_rounded) return const Color(0xFFFFBF5A);
   return t.sec;
+}
+
+/// Lays things out in equal-width columns that fill the row (as many as fit at [minWidth] each).
+class EqualWrap extends StatelessWidget {
+  const EqualWrap({super.key, required this.children, this.minWidth = 140, this.maxCols = 6, this.gap = 10});
+  final List<Widget> children;
+  final double minWidth, gap;
+  final int maxCols;
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(builder: (_, box) {
+        final cols = ((box.maxWidth + gap) / (minWidth + gap)).floor().clamp(1, maxCols);
+        final w = (box.maxWidth - gap * (cols - 1)) / cols;
+        return Wrap(spacing: gap, runSpacing: gap, children: [for (final c in children) SizedBox(width: w, child: c)]);
+      });
 }

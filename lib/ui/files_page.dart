@@ -264,7 +264,9 @@ class _FilesPageState extends State<FilesPage> {
       if (hits != null) _closeSearch();
       _open(e.path);
     } else {
-      showPreview(context, e, onChanged: () => _load(quiet: true));
+      final list = hits ?? folder?.entries ?? [e];
+      final i = list.indexWhere((x) => x.path == e.path);
+      showPreview(context, list, i < 0 ? 0 : i, onChanged: () => _load(quiet: true));
     }
   }
 
@@ -355,9 +357,9 @@ class _FilesPageState extends State<FilesPage> {
       if (_trailScroll.hasClients) _trailScroll.jumpTo(_trailScroll.position.maxScrollExtent);
     });
     final parts = path == null ? <String>[] : path!.split('\\').where((s) => s.isNotEmpty).toList();
-    return Row(children: [
-      Expanded(
-        child: SingleChildScrollView(
+    final crumbs = SizedBox(
+      height: 34,
+      child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
           controller: _trailScroll,
           child: Row(children: [
@@ -368,22 +370,29 @@ class _FilesPageState extends State<FilesPage> {
             ],
           ]),
         ),
-      ),
-      if (path != null) ...[
-        const SizedBox(width: 6),
+    );
+    if (path == null) return crumbs;
+    final actions = <Widget>[
         IconBtn(Icons.arrow_upward_rounded, tooltip: 'Up (Backspace)', onTap: _up, size: 34),
-        const SizedBox(width: 4),
+        const SizedBox(width: 6),
         IconBtn(Icons.create_new_folder_rounded, tooltip: 'New folder', onTap: _mkdir, size: 34),
-        const SizedBox(width: 4),
+        const SizedBox(width: 6),
         IconBtn(grid ? Icons.view_list_rounded : Icons.grid_view_rounded, tooltip: grid ? 'List' : 'Grid', size: 34, onTap: () {
           setState(() => grid = !grid);
           Store.I.set('files.grid', grid);
         }),
-        if (!Conn.I.isPcWindow) ...[
-          const SizedBox(width: 6),
-          Btn('Send here', small: true, icon: Icons.upload_rounded, kind: BtnKind.primary, onTap: _sendHere, tooltip: 'Send files from this phone into this folder'),
-        ],
-      ],
+    ];
+    final send = Conn.I.isPcWindow
+        ? null
+        : Btn('Send files here', small: true, icon: Icons.upload_rounded, kind: BtnKind.primary, onTap: _sendHere, tooltip: 'Send files from this phone into this folder');
+    // Wide: crumbs and buttons on one line. Phone: crumbs, then the buttons underneath.
+    if (PageFrame.wide(context)) {
+      return Row(children: [Expanded(child: crumbs), const SizedBox(width: 6), ...actions, if (send != null) ...[const SizedBox(width: 6), send]]);
+    }
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      crumbs,
+      const SizedBox(height: 8),
+      Row(children: [...actions, const Spacer(), ?send]),
     ]);
   }
 
@@ -434,14 +443,17 @@ class _FilesPageState extends State<FilesPage> {
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(color: Color.lerp(t.panel, Section.files.colour, 0.14), borderRadius: BorderRadius.circular(18), border: Border.all(color: Section.files.colour.withValues(alpha: 0.35))),
-      child: Row(children: [
-        Text('${fmt.plural(n, 'item')} chosen', style: t.label),
-        const Spacer(),
-        if (!Conn.I.isPcWindow) ...[Btn('Copy to phone', small: true, icon: Icons.download_rounded, onTap: _copyPicked), const SizedBox(width: 6)],
-        Btn('Move…', small: true, icon: Icons.drive_file_move_rounded, onTap: _movePicked),
-        const SizedBox(width: 6),
-        Btn('Recycle', small: true, kind: BtnKind.dangerGhost, icon: Icons.delete_rounded, onTap: _recyclePicked),
-        IconBtn(Icons.close_rounded, filled: false, tooltip: 'Clear the choice', onTap: () => setState(picked.clear)),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Expanded(child: Text('${fmt.plural(n, 'item')} chosen', style: t.label)),
+          IconBtn(Icons.close_rounded, filled: false, size: 30, tooltip: 'Clear the choice', onTap: () => setState(picked.clear)),
+        ]),
+        const SizedBox(height: 6),
+        Wrap(spacing: 6, runSpacing: 6, children: [
+          if (!Conn.I.isPcWindow) Btn('Copy to phone', small: true, icon: Icons.download_rounded, onTap: _copyPicked),
+          Btn('Move…', small: true, icon: Icons.drive_file_move_rounded, onTap: _movePicked),
+          Btn('Recycle', small: true, kind: BtnKind.dangerGhost, icon: Icons.delete_rounded, onTap: _recyclePicked),
+        ]),
       ]),
     );
   }
@@ -468,20 +480,20 @@ class _FilesPageState extends State<FilesPage> {
   Widget _roots() {
     final r = roots;
     if (r == null) return const Center(child: CircularProgressIndicator());
-    return ListView(padding: const EdgeInsets.only(bottom: 120), children: [
+    return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
       if (r.folders.isNotEmpty) ...[
         Heading('Places'),
-        Wrap(spacing: 10, runSpacing: 10, children: [
+        EqualWrap(minWidth: 150, children: [
           for (final f in r.folders)
             Bouncy(
               onTap: () => _open(f.path),
               child: Container(
                 padding: const EdgeInsets.fromLTRB(10, 10, 16, 10),
                 decoration: BoxDecoration(color: t.panel, borderRadius: BorderRadius.circular(18), border: Border.all(color: t.line)),
-                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                child: Row(children: [
                   Bubble(_placeIcon(f.name), Section.files.colour, size: 34),
                   const SizedBox(width: 10),
-                  Text(f.name, style: t.label),
+                  Expanded(child: Text(f.name, style: t.label, maxLines: 1, overflow: TextOverflow.ellipsis)),
                 ]),
               ),
             ),
@@ -525,7 +537,7 @@ class _FilesPageState extends State<FilesPage> {
       };
 
   Widget _list(List<FileEntry> entries, {bool showFolder = false}) => ListView.builder(
-        padding: const EdgeInsets.only(bottom: 130),
+        padding: const EdgeInsets.only(bottom: 24),
         itemCount: entries.length,
         itemBuilder: (_, i) {
           final e = entries[i];
@@ -572,7 +584,7 @@ class _FilesPageState extends State<FilesPage> {
       );
 
   Widget _grid(List<FileEntry> entries) => GridView.builder(
-        padding: const EdgeInsets.only(bottom: 130),
+        padding: const EdgeInsets.only(bottom: 24),
         gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: thumb + 24, mainAxisSpacing: 10, crossAxisSpacing: 10, childAspectRatio: 0.82),
         itemCount: entries.length,
         itemBuilder: (_, i) {

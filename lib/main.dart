@@ -260,6 +260,12 @@ class _TetherAppState extends State<TetherApp> with WidgetsBindingObserver {
           title: 'Tether',
           debugShowCheckedModeBanner: false,
           theme: Look.I.material,
+          // Tether has its own Text size setting (Look), so the phone's font size is capped a little
+          // to keep buttons and labels from being cut off.
+          builder: (context, child) {
+            final mq = MediaQuery.of(context);
+            return MediaQuery(data: mq.copyWith(textScaler: mq.textScaler.clamp(minScaleFactor: 0.9, maxScaleFactor: 1.15)), child: child!);
+          },
           home: const Shell(),
         ),
       );

@@ -36,7 +36,7 @@ class _LookPageState extends State<LookPage> {
             CardFlow(minWidth: 420, children: [_themes(), _preview()]),
             const SizedBox(height: 14),
             _card('Background', [
-              Wrap(spacing: 10, runSpacing: 10, children: [
+              EqualWrap(minWidth: 120, children: [
                 for (final b in backgrounds)
                   _swatch(b.name, l.bgId == b.id, [b.value.ground, b.value.panel, b.value.raised2, b.value.sec], () {
                     l.surfaces = b.value;
@@ -73,7 +73,7 @@ class _LookPageState extends State<LookPage> {
               ],
             ]),
             _card('Candy colour', [
-              Wrap(spacing: 10, runSpacing: 10, children: [
+              EqualWrap(minWidth: 120, children: [
                 for (final a in accents)
                   _swatch(a.name, l.accentId == a.id, a.value, () {
                     l.accent = a.value;
@@ -107,22 +107,19 @@ class _LookPageState extends State<LookPage> {
               const SizedBox(height: 8),
               Row(children: [
                 Text('Direction', style: t.small),
+                const SizedBox(width: 4),
                 Expanded(child: Slider(value: l.angle, min: 0, max: 360, onChanged: (v) {
                   l.angle = v;
                   l.changed();
                 })),
                 Text('${l.angle.round()}°', style: t.nums),
               ]),
-              Row(children: [
-                Text('Text on the candy', style: t.small),
-                const SizedBox(width: 10),
-                Seg<String>(value: l.onAccentMode, options: const [('auto', 'Auto'), ('dark', 'Dark'), ('light', 'Light')], onChanged: (v) {
-                  l.onAccentMode = v;
-                  l.changed();
-                }),
-                const SizedBox(width: 10),
-                Flexible(child: Text('Contrast ${l.accent.map((c) => contrast(c, t.onAccent)).reduce((a, b) => a < b ? a : b).toStringAsFixed(1)}:1', style: t.small.copyWith(color: l.accent.map((c) => contrast(c, t.onAccent)).reduce((a, b) => a < b ? a : b) < 4.5 ? t.warn : t.sec))),
-              ]),
+              _labelled('Text on the candy', Seg<String>(value: l.onAccentMode, options: const [('auto', 'Auto'), ('dark', 'Dark'), ('light', 'Light')], onChanged: (v) {
+                l.onAccentMode = v;
+                l.changed();
+              })),
+              const SizedBox(height: 6),
+              Builder(builder: (_) => Text('Contrast ${l.accent.map((c) => contrast(c, t.onAccent)).reduce((a, b) => a < b ? a : b).toStringAsFixed(1)}:1', style: t.small.copyWith(color: l.accent.map((c) => contrast(c, t.onAccent)).reduce((a, b) => a < b ? a : b) < 4.5 ? t.warn : t.sec))),
             ]),
             _card('Fonts', [
               Text('Text', style: t.label),
@@ -145,19 +142,15 @@ class _LookPageState extends State<LookPage> {
                   }, font: f),
               ]),
               const SizedBox(height: 12),
-              Row(children: [
-                Text('Text size', style: t.label),
-                const SizedBox(width: 10),
-                Seg<double>(value: l.textSize, options: const [(13, 'Small'), (14, 'Normal'), (15, 'Large'), (16, 'Larger')], onChanged: (v) {
-                  l.textSize = v;
-                  l.changed();
-                }),
-              ]),
+              _labelled('Text size', Seg<double>(value: l.textSize, options: const [(13, 'Small'), (14, 'Normal'), (15, 'Large'), (16, 'Larger')], onChanged: (v) {
+                l.textSize = v;
+                l.changed();
+              })),
               const SizedBox(height: 6),
               Text('Segoe UI, Bahnschrift and Calibri come with Windows; on the phone they fall back to the system font.', style: t.tiny),
             ]),
             _card('Shapes and feel', [
-              Wrap(spacing: 18, runSpacing: 12, children: [
+              Column(crossAxisAlignment: CrossAxisAlignment.start, spacing: 14, children: [
                 _labelled('Corners', Seg<String>(value: l.corners, options: const [('square', 'Square'), ('soft', 'Soft'), ('bubbly', 'Bubbly'), ('round', 'Round')], onChanged: (v) {
                   final (c, p) = Look.cornerPresets[v]!;
                   l
@@ -204,7 +197,7 @@ class _LookPageState extends State<LookPage> {
   Widget _labelled(String label, Widget w) => Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
         Text(label, style: t.small),
         const SizedBox(height: 6),
-        SingleChildScrollView(scrollDirection: Axis.horizontal, child: w),
+        w,
       ]);
 
   Widget _chip(String label, bool on, VoidCallback onTap, {String? font}) => Bouncy(
@@ -223,7 +216,6 @@ class _LookPageState extends State<LookPage> {
   Widget _swatch(String name, bool on, List<Color> colours, VoidCallback onTap, {bool gradient = false}) => Bouncy(
         onTap: onTap,
         child: Container(
-          width: 128,
           padding: const EdgeInsets.all(8),
           decoration: BoxDecoration(
             color: t.raised,

@@ -30,7 +30,7 @@ class PageFrame extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final w = wide(context);
-    final pad = EdgeInsets.fromLTRB(w ? 24 : 16, w ? 20 : 12, w ? 24 : 16, w ? 24 : 140);
+    final pad = EdgeInsets.fromLTRB(w ? 28 : 16, w ? 36 : 12, w ? 28 : 16, w ? 28 : 28);
     final head = ScreenTitle(section, subtitle, title: title, trailing: trailing);
     Widget body;
     if (scroll) {
@@ -38,7 +38,7 @@ class PageFrame extends StatelessWidget {
       if (onRefresh != null) body = RefreshIndicator(onRefresh: onRefresh!, color: section.colour, backgroundColor: t.panel, child: body);
     } else {
       body = Padding(
-        padding: pad.copyWith(bottom: w ? 16 : 100),
+        padding: pad.copyWith(bottom: w ? 16 : 8),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [head, ...children]),
       );
     }
