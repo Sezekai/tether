@@ -186,6 +186,33 @@ If a folder's drive isn't connected:
 
 Opening the app again brings the running window forward instead of starting a second copy.
 
+### Fits the screen when maximised (Default)
+
+A maximised window shows all of itself: nothing is cut off at the top, sides or bottom. This goes wrong in every frameless window at first, so check it before the first release.
+
+- **Why:** a maximised window without the normal Windows frame still hangs past the screen by the width of the hidden resize border (about 8 px at 100% scaling), so its edges are cut off.
+- **Flutter (window_manager with a hidden title bar):** while maximised (not full screen), pad the whole window on every side by `GetSystemMetricsForDpi(SM_CXSIZEFRAME) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER)` for the window's DPI, divided by the device pixel ratio. Listen for maximise and restore to switch it on and off. Tether's `MaximisedInset` does this.
+- **PySide6:** inset by the resize border in `WM_NCCALCSIZE` when maximised (DESIGN.md, title strip).
+- **Electron and WPF:** their own frame handling already does this; check it anyway.
+
+### Room to read (Default)
+
+- **Nothing is cut off when there's room.** Names, labels and buttons never end in "…" while the window has space to spare: tiles and columns grow to fit their names, and a name wraps onto a second line before it's shortened.
+- **Use the width.** Pages sit in a centred column up to about 1500 px wide, with at least 40 px of margin on each side, so wide windows aren't mostly empty and nothing is squeezed.
+- **Narrow windows and phones:** controls wrap onto the next line, and wide buttons move under their label, instead of being cut off.
+
+### Scroll from anywhere (Default)
+
+The mouse wheel scrolls the page wherever the pointer is on it, including the margins either side of the centred column. Make the scrolling area span the whole page and centre its contents with padding; don't centre a narrow scrolling area.
+
+### Hover (Default)
+
+Rows, tiles, files and folders highlight while the mouse is over them, so it's clear what a click will open.
+
+### The mouse's back button (Default)
+
+The mouse's back button works everywhere, like Esc: it closes what's open on top (a viewer, sheet, dialog or panel) first, then goes back a step. Listen for it above everything (Flutter: a `Listener` above the app's navigator, checking `kBackMouseButton`), so it also works over dialogs and full-screen viewers.
+
 ### The window never freezes (Default)
 
 Scans, conversions, downloads, lookups and AI work run in the background. The window stays responsive, and every job can be stopped.

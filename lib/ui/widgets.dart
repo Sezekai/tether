@@ -981,3 +981,21 @@ class EqualWrap extends StatelessWidget {
         return Wrap(spacing: gap, runSpacing: gap, children: [for (final c in children) SizedBox(width: w, child: c)]);
       });
 }
+
+/// Tells its builder whether the mouse is over it, for hover highlights.
+class Hover extends StatefulWidget {
+  const Hover({super.key, required this.builder});
+  final Widget Function(bool hover) builder;
+  @override
+  State<Hover> createState() => _HoverState();
+}
+
+class _HoverState extends State<Hover> {
+  bool _on = false;
+  @override
+  Widget build(BuildContext context) => MouseRegion(
+        onEnter: (_) => setState(() => _on = true),
+        onExit: (_) => setState(() => _on = false),
+        child: widget.builder(_on),
+      );
+}

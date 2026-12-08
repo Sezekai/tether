@@ -121,7 +121,7 @@ class _AppsPageState extends State<AppsPage> with _Feed {
                   final open = apps.where((a) => a.isOpen || a.busy).toList();
                   final closed = apps.where((a) => !(a.isOpen || a.busy)).toList();
                   Widget grid(List<AppInfo> list) => LayoutBuilder(builder: (_, c) {
-                        final cols = (c.maxWidth / 250).floor().clamp(1, 5);
+                        final cols = ((c.maxWidth + 12) / 312).floor().clamp(1, 5);
                         final w = (c.maxWidth - 12 * (cols - 1)) / cols;
                         return Wrap(spacing: 12, runSpacing: 12, children: [
                           for (final a in list) SizedBox(width: w, child: AppTile(app: a, colour: appColour(a, apps))),
@@ -157,7 +157,7 @@ class _QuickAppsState extends State<QuickApps> with _Feed {
                 trailing: Btn('Add', small: true, kind: BtnKind.primary, onTap: () => showAddApp(context))));
           }
           return LayoutBuilder(builder: (_, c) {
-            final cols = (c.maxWidth / 250).floor().clamp(1, 4);
+            final cols = ((c.maxWidth + 12) / 312).floor().clamp(1, 5);
             final w = (c.maxWidth - 12 * (cols - 1)) / cols;
             return Wrap(spacing: 12, runSpacing: 12, children: [
               // Open apps first.
@@ -216,7 +216,7 @@ class AppTile extends StatelessWidget {
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(app.name, style: t.label.copyWith(fontSize: t.textSize + 1), maxLines: 1, overflow: TextOverflow.ellipsis),
+              Text(app.name, style: t.label.copyWith(fontSize: t.textSize + 1), maxLines: 2, overflow: TextOverflow.ellipsis),
               const SizedBox(height: 4),
               Pill(app.state == 'opening' && l != null ? '${l.step} · ${l.pct}%' : app.stateLabel, colour: stateColour, pulse: app.busy),
             ]),

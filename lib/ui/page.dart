@@ -3,7 +3,18 @@ import 'package:material_ui/material_ui.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
-/// The frame of every screen: the friendly title, then the content, with room for the phone's dock.
+/// How far the page's content sits in from the left and right (so lists inside a page can
+/// span the whole width, and scroll from anywhere, while their items stay in the centred column).
+class PageInset extends InheritedWidget {
+  const PageInset({super.key, required this.inset, required super.child});
+  final double inset;
+  static double of(BuildContext c) => c.dependOnInheritedWidgetOfExactType<PageInset>()?.inset ?? 0;
+  @override
+  bool updateShouldNotify(PageInset old) => old.inset != inset;
+}
+
+/// The frame of every screen: the friendly title, then the content in a centred column with margins.
+/// Whatever scrolls spans the whole window, so the mouse wheel works anywhere on the page.
 class PageFrame extends StatelessWidget {
   const PageFrame({
     super.key,
@@ -13,7 +24,7 @@ class PageFrame extends StatelessWidget {
     this.title,
     this.trailing,
     this.scroll = true,
-    this.maxWidth = 1100,
+    this.maxWidth = 1500,
     this.onRefresh,
   });
   final Section section;
@@ -28,22 +39,29 @@ class PageFrame extends StatelessWidget {
   static bool wide(BuildContext c) => MediaQuery.sizeOf(c).width > 720;
 
   @override
-  Widget build(BuildContext context) {
-    final w = wide(context);
-    final pad = EdgeInsets.fromLTRB(w ? 28 : 16, w ? 36 : 12, w ? 28 : 16, w ? 28 : 28);
-    final head = ScreenTitle(section, subtitle, title: title, trailing: trailing);
-    Widget body;
-    if (scroll) {
-      body = ListView(padding: pad, children: [head, ...children]);
-      if (onRefresh != null) body = RefreshIndicator(onRefresh: onRefresh!, color: section.colour, backgroundColor: t.panel, child: body);
-    } else {
-      body = Padding(
-        padding: pad.copyWith(bottom: w ? 16 : 8),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [head, ...children]),
-      );
-    }
-    return Align(alignment: Alignment.topCenter, child: ConstrainedBox(constraints: BoxConstraints(maxWidth: maxWidth), child: body));
-  }
+  Widget build(BuildContext context) => LayoutBuilder(builder: (context, box) {
+        final w = wide(context);
+        final margin = w ? 40.0 : 16.0;
+        // Centre the column, keeping at least the margin on each side.
+        final side = box.maxWidth - 2 * margin > maxWidth ? (box.maxWidth - maxWidth) / 2 : margin;
+        final top = w ? 40.0 : 12.0, bottom = w ? 28.0 : 28.0;
+        final head = ScreenTitle(section, subtitle, title: title, trailing: trailing);
+        if (scroll) {
+          Widget body = ListView(padding: EdgeInsets.fromLTRB(side, top, side, bottom), children: [head, ...children]);
+          if (onRefresh != null) body = RefreshIndicator(onRefresh: onRefresh!, color: section.colour, backgroundColor: t.panel, child: body);
+          return PageInset(inset: 0, child: body);
+        }
+        // Not scrolling as a whole: everything is inset except what fills the rest of the page
+        // (an Expanded list), which spans the full width and insets its own items with PageInset.
+        Widget pad(Widget c) => c is Expanded ? c : Padding(padding: EdgeInsets.symmetric(horizontal: side), child: c);
+        return PageInset(
+          inset: side,
+          child: Padding(
+            padding: EdgeInsets.only(top: top, bottom: w ? 16 : 8),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [pad(head), ...children.map(pad)]),
+          ),
+        );
+      });
 }
 
 /// Lays cards out two (or three) to a row on wide screens, one under another on the phone.

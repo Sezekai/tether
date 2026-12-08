@@ -338,7 +338,12 @@ class _FilesPageState extends State<FilesPage> {
               if (hits != null) _searchBar(),
               const SizedBox(height: 8),
               if (picked.isNotEmpty) _pickBar(),
-              Expanded(child: _body()),
+              Expanded(
+                child: Builder(builder: (c) {
+                  _inset = PageInset.of(c);
+                  return _body();
+                }),
+              ),
             ],
           );
         },
@@ -350,6 +355,7 @@ class _FilesPageState extends State<FilesPage> {
   }
 
   final _trailScroll = ScrollController();
+  double _inset = 0; // how far the list's items sit in from the window's edges
 
   Widget _trail() {
     // Keep the deepest folder in view.
@@ -480,7 +486,7 @@ class _FilesPageState extends State<FilesPage> {
   Widget _roots() {
     final r = roots;
     if (r == null) return const Center(child: CircularProgressIndicator());
-    return ListView(padding: const EdgeInsets.only(bottom: 24), children: [
+    return ListView(padding: EdgeInsets.fromLTRB(_inset, 0, _inset, 24), children: [
       if (r.folders.isNotEmpty) ...[
         Heading('Places'),
         EqualWrap(minWidth: 150, children: [
@@ -537,7 +543,7 @@ class _FilesPageState extends State<FilesPage> {
       };
 
   Widget _list(List<FileEntry> entries, {bool showFolder = false}) => ListView.builder(
-        padding: const EdgeInsets.only(bottom: 24),
+        padding: EdgeInsets.fromLTRB(_inset, 0, _inset, 24),
         itemCount: entries.length,
         itemBuilder: (_, i) {
           final e = entries[i];
@@ -546,13 +552,14 @@ class _FilesPageState extends State<FilesPage> {
             scale: 0.985,
             onTap: () => _tap(e),
             onLongPress: () => _pick(e),
-            child: Container(
+            child: Hover(builder: (hover) => AnimatedContainer(
+              duration: const Duration(milliseconds: 120),
               margin: const EdgeInsets.only(bottom: 4),
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
               decoration: BoxDecoration(
-                color: on ? Color.lerp(t.panel, t.highlight, 0.17) : Colors.transparent,
+                color: on ? Color.lerp(t.panel, t.highlight, 0.17) : hover ? t.raised : Colors.transparent,
                 borderRadius: BorderRadius.circular(16),
-                border: on ? Border.all(color: t.outline, width: t.outlineWidth) : null,
+                border: on ? Border.all(color: t.outline, width: t.outlineWidth) : Border.all(color: hover ? t.line2 : Colors.transparent),
               ),
               child: Row(children: [
                 Thumb(entry: e, size: 44),
@@ -578,13 +585,13 @@ class _FilesPageState extends State<FilesPage> {
                 else if (e.dir)
                   Icon(Icons.chevron_right_rounded, color: t.faint),
               ]),
-            ),
+            )),
           );
         },
       );
 
   Widget _grid(List<FileEntry> entries) => GridView.builder(
-        padding: const EdgeInsets.only(bottom: 24),
+        padding: EdgeInsets.fromLTRB(_inset, 0, _inset, 24),
         gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(maxCrossAxisExtent: thumb + 24, mainAxisSpacing: 10, crossAxisSpacing: 10, childAspectRatio: 0.82),
         itemCount: entries.length,
         itemBuilder: (_, i) {
@@ -593,19 +600,20 @@ class _FilesPageState extends State<FilesPage> {
           return Bouncy(
             onTap: () => _tap(e),
             onLongPress: () => _pick(e),
-            child: Container(
+            child: Hover(builder: (hover) => AnimatedContainer(
+              duration: const Duration(milliseconds: 120),
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: on ? Color.lerp(t.panel, t.highlight, 0.17) : t.panel,
+                color: on ? Color.lerp(t.panel, t.highlight, 0.17) : hover ? t.raised : t.panel,
                 borderRadius: BorderRadius.circular(18),
-                border: Border.all(color: on ? t.outline : t.line, width: on ? t.outlineWidth : 1),
+                border: Border.all(color: on ? t.outline : hover ? t.line2 : t.line, width: on ? t.outlineWidth : 1),
               ),
               child: Column(children: [
                 Expanded(child: Stack(children: [Positioned.fill(child: Thumb(entry: e, size: thumb, fill: true))])),
                 const SizedBox(height: 6),
                 Text(e.name, style: t.small.copyWith(color: t.text), maxLines: 1, overflow: TextOverflow.ellipsis),
               ]),
-            ),
+            )),
           );
         },
       );

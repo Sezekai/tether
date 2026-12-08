@@ -84,8 +84,9 @@ State colours (`ok`, `warn`, `danger`) still mean only state.
 
 **PC window**
 - A 36 px title bar in `ground`: the logo, "Tether · Screen", status pills, and the window buttons.
-- A 76 px **rail**: Home, Apps, Files, System, then Look, Settings, Keys and Log at the bottom. Items are rounded bubbles in the section colour when active.
-- Content is centred, up to 1100 px wide. Cards flow two or three to a row.
+- A 200 px **side bar**: Home, Apps, Files, System, then Look, Settings, Keys and Log at the bottom. Each item is its icon with its name beside it (and its key); the current one sits in a bubble of its section colour, others highlight on hover.
+- Content is centred, up to 1500 px wide with at least 40 px margins; the page scrolls from anywhere. Cards flow two or three to a row; app tiles are at least 300 px so names fit.
+- **Maximised:** the window is padded by Windows' resize border so nothing hangs off the screen.
 - A 38 px **status bar** on every screen: what's running, its progress, Stop and Log.
 - Sheets open as rounded dialogs in the middle.
 

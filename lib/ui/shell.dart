@@ -1,7 +1,7 @@
 import 'dart:async';
+import 'dart:ffi' hide Size;
 import 'dart:io';
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
@@ -10,6 +10,7 @@ import '../core/conn.dart';
 import '../core/fmt.dart' as fmt;
 import '../core/log.dart';
 import '../core/transfers.dart';
+import '../main.dart' show navKey;
 import 'apps_page.dart';
 import 'clipboard_page.dart';
 import 'files_page.dart';
@@ -53,6 +54,12 @@ class Nav extends ChangeNotifier {
     if (keysOpen) {
       keysOpen = false;
       notifyListeners();
+      return true;
+    }
+    // Anything open on top (the file viewer, a sheet, a dialog) closes first.
+    final nav = navKey.currentState;
+    if (nav != null && nav.canPop()) {
+      nav.maybePop();
       return true;
     }
     for (final h in _back.reversed.toList()) {
@@ -205,19 +212,14 @@ class _ShellState extends State<Shell> {
           onPopInvokedWithResult: (didPop, _) {
             if (!didPop && !Nav.I.back()) SystemNavigator.pop();
           },
-          child: Listener(
-            onPointerDown: (e) {
-              if (e.buttons == kBackMouseButton) Nav.I.back();
-            },
-            child: Scaffold(
+          child: Scaffold(
               backgroundColor: t.ground,
               body: Stack(children: [
-                Positioned.fill(child: wide ? _DesktopFrame() : _PhoneFrame()),
+                Positioned.fill(child: wide ? MaximisedInset(child: _DesktopFrame()) : _PhoneFrame()),
                 if (Nav.I.keysOpen) const KeysPopup(),
                 ToastLayer(bottom: wide ? 52 : 84 + MediaQuery.paddingOf(context).bottom),
               ]),
             ),
-          ),
         );
       },
     );
@@ -484,67 +486,62 @@ class _TitlePills extends StatelessWidget {
       );
 }
 
+/// The side bar: each screen's icon with its name beside it; the current one sits in a bubble of its colour.
 class _Rail extends StatelessWidget {
   // ignore: prefer_const_constructors_in_immutables
   _Rail();
-  Widget _item(Section s, {VoidCallback? onTap, bool? active}) {
-    final on = active ?? Nav.I.section == s;
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Bouncy(
-        onTap: onTap ?? () => Nav.I.go(s),
-        child: Column(children: [
-          AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            width: 48,
-            height: 36,
-            decoration: BoxDecoration(
-              color: on ? Color.lerp(t.rail, s.colour, 0.22) : Colors.transparent,
-              borderRadius: BorderRadius.circular(14),
+
+  Widget _row({required IconData icon, required String label, required Color colour, required bool on, required VoidCallback onTap, String? key}) => Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+        child: Bouncy(
+          onTap: onTap,
+          scale: 0.97,
+          child: Hover(
+            builder: (hover) => AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              height: 42,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: on ? Color.lerp(t.rail, colour, 0.2) : hover ? t.raised : Colors.transparent,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(children: [
+                Icon(icon, size: 21, color: on ? colour : (hover ? t.sec : t.faint)),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: t.label.copyWith(color: on ? t.text : (hover ? t.text : t.sec), fontWeight: on ? FontWeight.w800 : FontWeight.w600)),
+                ),
+                if (key != null) KeyCap(key),
+              ]),
             ),
-            child: Icon(s.icon, size: 21, color: on ? s.colour : t.faint),
           ),
-          const SizedBox(height: 3),
-          Text(s.label, style: t.tiny.copyWith(color: on ? t.text : t.faint, fontSize: 11)),
-        ]),
-      ),
-    );
-  }
+        ),
+      );
+
+  Widget _section(Section s, [String? key]) =>
+      _row(icon: s.icon, label: s.label, colour: s.colour, on: Nav.I.section == s, onTap: () => Nav.I.go(s), key: key);
 
   @override
-  Widget build(BuildContext context) => Container(
-        width: 76,
-        decoration: BoxDecoration(color: t.rail, border: Border(right: BorderSide(color: t.line))),
-        child: Column(children: [
-          const SizedBox(height: 14),
-          for (final s in Nav.I.sections) _item(s),
-          const Spacer(),
-          _item(Section.look),
-          _item(Section.settings),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: 4),
-            child: Bouncy(
-              onTap: () => Nav.I.toggle('keys'),
-              child: Column(children: [
-                SizedBox(width: 48, height: 36, child: Icon(Icons.keyboard_rounded, size: 21, color: Nav.I.keysOpen ? t.text : t.faint)),
-                const SizedBox(height: 3),
-                Text('Keys', style: t.tiny.copyWith(fontSize: 11)),
-              ]),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.only(top: 4, bottom: 14),
-            child: Bouncy(
-              onTap: () => Nav.I.toggle('log'),
-              child: Column(children: [
-                SizedBox(width: 48, height: 36, child: Icon(Icons.receipt_long_rounded, size: 21, color: Nav.I.logOpen ? t.text : t.faint)),
-                const SizedBox(height: 3),
-                Text('Log', style: t.tiny.copyWith(fontSize: 11)),
-              ]),
-            ),
-          ),
-        ]),
-      );
+  Widget build(BuildContext context) {
+    final secs = Nav.I.sections;
+    return Container(
+      width: 200,
+      decoration: BoxDecoration(color: t.rail, border: Border(right: BorderSide(color: t.line))),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const SizedBox(height: 16),
+        for (var i = 0; i < secs.length; i++) _section(secs[i], '${i + 1}'),
+        const Spacer(),
+        _section(Section.look),
+        _section(Section.settings, 'S'),
+        _row(icon: Icons.keyboard_rounded, label: 'Keys', colour: t.text, on: Nav.I.keysOpen, onTap: () => Nav.I.toggle('keys'), key: 'K'),
+        _row(icon: Icons.receipt_long_rounded, label: 'Log', colour: t.text, on: Nav.I.logOpen, onTap: () => Nav.I.toggle('log'), key: 'L'),
+        const SizedBox(height: 14),
+      ]),
+    );
+  }
 }
 
 class StatusBar extends StatelessWidget {
@@ -804,4 +801,59 @@ class OfflineNote extends StatelessWidget {
               colour: section.colour, action: Btn('Go to Home', kind: BtnKind.primary, icon: Icons.wb_sunny_rounded, onTap: () => Nav.I.go(Section.home)));
         },
       );
+}
+
+typedef _MetricsC = Int32 Function(Int32, Uint32);
+typedef _MetricsD = int Function(int, int);
+
+/// How far a maximised frameless window hangs past the screen on each side, in logical pixels:
+/// Windows' resize border plus its padding, for this DPI. Without this the edges get cut off.
+double maximisedOverhang(double devicePixelRatio) {
+  try {
+    final metrics = DynamicLibrary.open('user32.dll').lookupFunction<_MetricsC, _MetricsD>('GetSystemMetricsForDpi');
+    final dpi = (devicePixelRatio * 96).round();
+    const smCxSizeFrame = 32, smCxPaddedBorder = 92;
+    return (metrics(smCxSizeFrame, dpi) + metrics(smCxPaddedBorder, dpi)) / devicePixelRatio;
+  } catch (_) {
+    return 8;
+  }
+}
+
+/// Pads the PC window by the overhang while it's maximised, so nothing sits off screen.
+class MaximisedInset extends StatefulWidget {
+  const MaximisedInset({super.key, required this.child});
+  final Widget child;
+  @override
+  State<MaximisedInset> createState() => _MaximisedInsetState();
+}
+
+class _MaximisedInsetState extends State<MaximisedInset> with WindowListener {
+  bool maxed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!Platform.isWindows) return;
+    windowManager.addListener(this);
+    windowManager.isMaximized().then((v) => mounted ? setState(() => maxed = v) : null).catchError((Object _) => null);
+  }
+
+  @override
+  void dispose() {
+    if (Platform.isWindows) windowManager.removeListener(this);
+    super.dispose();
+  }
+
+  @override
+  void onWindowMaximize() => setState(() => maxed = true);
+  @override
+  void onWindowUnmaximize() => setState(() => maxed = false);
+  @override
+  void onWindowRestore() => windowManager.isMaximized().then((v) => mounted ? setState(() => maxed = v) : null);
+
+  @override
+  Widget build(BuildContext context) {
+    final inset = maxed && !Nav.I.fullScreen ? maximisedOverhang(MediaQuery.devicePixelRatioOf(context)) : 0.0;
+    return ColoredBox(color: t.ground, child: Padding(padding: EdgeInsets.all(inset), child: widget.child));
+  }
 }

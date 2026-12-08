@@ -1,3 +1,18 @@
+# Tether 1.0.3
+
+**PC window**
+- Maximised, the window no longer hangs off the screen at the edges.
+- The side bar is wider, with each screen's name beside its icon (and its key).
+- Pages use more of the width (centred, with margins), and app tiles are wider, so app names aren't cut off. Long names wrap onto a second line.
+- The mouse wheel scrolls a page wherever the pointer is, not just over the middle.
+- Files and folders highlight when the mouse is over them.
+- The window opens bigger by default.
+
+**Both**
+- The mouse's back button (and Esc) works everywhere, including over the file viewer, sheets and dialogs.
+
+---
+
 # Tether 1.0.2
 
 **Phone**

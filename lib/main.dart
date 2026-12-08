@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -156,7 +157,7 @@ Future<void> _pcWindow(List<String> args) async {
   final ws = Store.I.get<Map>('window', {});
   await windowManager.waitUntilReadyToShow(
     WindowOptions(
-      size: selftest ? const Size(1440, 900) : Size((ws['w'] as num?)?.toDouble() ?? 1280, (ws['h'] as num?)?.toDouble() ?? 820),
+      size: selftest ? const Size(1440, 900) : Size((ws['w'] as num?)?.toDouble() ?? 1480, (ws['h'] as num?)?.toDouble() ?? 940),
       minimumSize: const Size(1100, 680),
       center: ws['x'] == null || selftest,
       title: 'Tether',
@@ -264,7 +265,13 @@ class _TetherAppState extends State<TetherApp> with WidgetsBindingObserver {
           // to keep buttons and labels from being cut off.
           builder: (context, child) {
             final mq = MediaQuery.of(context);
-            return MediaQuery(data: mq.copyWith(textScaler: mq.textScaler.clamp(minScaleFactor: 0.9, maxScaleFactor: 1.15)), child: child!);
+            // The mouse's back button goes back everywhere, over every screen, sheet and viewer.
+            return Listener(
+              onPointerDown: (e) {
+                if (e.buttons & kBackMouseButton != 0) Nav.I.back();
+              },
+              child: MediaQuery(data: mq.copyWith(textScaler: mq.textScaler.clamp(minScaleFactor: 0.9, maxScaleFactor: 1.15)), child: child!),
+            );
           },
           home: const Shell(),
         ),
