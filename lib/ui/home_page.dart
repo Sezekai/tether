@@ -12,6 +12,7 @@ import 'apps_page.dart';
 import 'page.dart';
 import 'pair_sheet.dart';
 import 'shell.dart';
+import 'update_card.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -44,6 +45,7 @@ class HomePage extends StatelessWidget {
               IconBtn(Icons.tune_rounded, tooltip: 'Settings (S)', onTap: () => Nav.I.go(Section.settings)),
             ],
             children: [
+              const UpdateCard(),
               const _StatusCard(),
               const SizedBox(height: 12),
               if (c.online) ...[
@@ -373,6 +375,7 @@ class _PcHome extends StatelessWidget {
       title: info?.pcName ?? 'This PC',
       subtitle: c.online ? 'Tether is running and ready for your phone' : 'The helper isn\'t answering',
       children: [
+        const UpdateCard(),
         if (!c.online)
           Card2(
             tint: t.warn,

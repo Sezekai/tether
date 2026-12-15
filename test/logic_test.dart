@@ -5,6 +5,7 @@ import 'package:tether/core/fmt.dart' as fmt;
 import 'package:tether/core/models.dart';
 import 'package:tether/core/net.dart';
 import 'package:tether/core/transfers.dart';
+import 'package:tether/core/updates.dart';
 import 'package:tether/ui/theme.dart';
 
 void main() {
@@ -78,5 +79,15 @@ void main() {
         expect(contrast(c, b.value.panel), greaterThanOrEqualTo(4.5), reason: b.name);
       }
     }
+  });
+
+  test('a newer release is spotted, and only a newer one', () {
+    expect(Updates.isNewer('1.0.4', '1.0.3'), isTrue);
+    expect(Updates.isNewer('1.1.0', '1.0.9'), isTrue);
+    expect(Updates.isNewer('2.0.0', '1.12.3'), isTrue);
+    expect(Updates.isNewer('1.0.3', '1.0.3'), isFalse);
+    expect(Updates.isNewer('1.0.2', '1.0.3'), isFalse);
+    expect(Updates.isNewer('1.0.10', '1.0.9'), isTrue);
+    expect(Updates.isNewer('1.0.4', 'dev'), isFalse);
   });
 }

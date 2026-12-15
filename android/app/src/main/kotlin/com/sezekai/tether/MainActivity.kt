@@ -60,6 +60,10 @@ class MainActivity : FlutterActivity() {
                 "openFile" -> result.success(openWith(call.argument<String>("path")!!, call.argument<String>("mime") ?: "*/*", Intent.ACTION_VIEW))
                 "shareFile" -> result.success(openWith(call.argument<String>("path")!!, call.argument<String>("mime") ?: "*/*", Intent.ACTION_SEND))
                 "deviceName" -> result.success(deviceName())
+                "openUrl" -> result.success(try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(call.argument<String>("url")!!)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    true
+                } catch (_: Exception) { false })
                 else -> result.notImplemented()
             }
         }

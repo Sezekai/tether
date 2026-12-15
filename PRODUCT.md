@@ -31,6 +31,7 @@ Tether lets the phone **wake the PC, open and close its apps, see what's running
 - **Pairing:** a 6-digit code from the Tether window, valid 5 minutes or 5 wrong tries. Each phone gets its own token; the PC stores only a hash of it. A phone can forget itself; the PC can forget any phone.
 - **Security on the network:** plain HTTP on the home network, every call needs the phone's token (or a local token that only works from this PC). The helper refuses to open anything but web links, refuses to end Windows' own processes, and can't run arbitrary commands.
 - **Task Manager:** measured only while the phone is looking at it, once a second, then it stops 15 s later. GPU readings come from NVIDIA's own nvml.dll. (Asking the GPU can wake it briefly on a laptop; that's why it only happens while the System screen is open.)
+- **Updates:** at startup and every 12 hours the phone app and the PC window ask GitHub's API for the latest release of Sezekai/tether. A newer one shows a card on Home (and a pill in the PC window's title bar) whose Update button opens the release page in the browser; nothing is downloaded by Tether. Later hides it until a newer version. Settings → About shows the version, the result and Check now.
 - **Storage format:** JSON (settings, apps, phones, move log); everything is small, so it all lives in `%LOCALAPPDATA%\Tether`.
 
 ## Differences from the standards, with reasons

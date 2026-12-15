@@ -16,6 +16,7 @@ import 'core/log.dart';
 import 'core/platform.dart';
 import 'core/store.dart';
 import 'core/transfers.dart';
+import 'core/updates.dart';
 import 'ui/clipboard_page.dart';
 import 'ui/shell.dart';
 import 'ui/theme.dart';
@@ -46,6 +47,7 @@ Future<void> _phone() async {
   _catchErrors();
   PlatformBits.init();
   AppLog.I.info('Tether $appVersion on the phone.');
+  Updates.I.start();
   Conn.I.usePhoneLink(Store.I.active);
 
   runApp(const TetherApp());
@@ -144,6 +146,7 @@ Future<void> _pcWindow(List<String> args) async {
   Transfers.I.cacheDir = p.join(data, 'window', 'cache');
   _catchErrors();
   AppLog.I.info('Tether window $appVersion. Data: $data');
+  if (!selftest) Updates.I.start();
 
   final api = await _ensureHelper(data);
   if (api != null) {

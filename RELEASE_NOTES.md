@@ -1,3 +1,11 @@
+# Tether 1.0.4
+
+- **Update check** on the phone and the PC. When Tether starts (and twice a day while it runs) it asks GitHub for the newest release. If there's a newer one, a card at the top of Home says so (and the PC window's title bar shows an "Update" pill). **Update** opens the download page in your browser so you can install it yourself; **Later** hides the card until the next version.
+- **Settings → About → Version** shows the version you have, whether it's up to date, and a **Check now** button.
+- Nothing is ever downloaded or installed by itself.
+
+---
+
 # Tether 1.0.3
 
 **PC window**

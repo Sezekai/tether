@@ -67,6 +67,18 @@ class PlatformBits {
     await _ch.invokeMethod('shareFile', {'path': path, 'mime': mime});
   }
 
+  /// Opens a web page in the phone's browser, or the PC's default browser.
+  static Future<bool> openUrl(String url) async {
+    try {
+      if (Platform.isAndroid) return await _ch.invokeMethod<bool>('openUrl', {'url': url}) ?? false;
+      if (Platform.isWindows) {
+        await Process.start('rundll32', ['url.dll,FileProtocolHandler', url], mode: ProcessStartMode.detached);
+        return true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
   static Future<String> deviceName() async {
     if (!Platform.isAndroid) return Platform.localHostname;
     try {

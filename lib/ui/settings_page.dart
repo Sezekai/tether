@@ -13,6 +13,7 @@ import '../core/store.dart';
 import '../core/transfers.dart';
 import '../main.dart' show appVersion;
 import 'clipboard_page.dart';
+import 'update_card.dart';
 import 'page.dart';
 import 'pair_sheet.dart';
 import 'shell.dart';
@@ -128,6 +129,7 @@ class _SettingsPageState extends State<SettingsPage> {
               _storage(),
               _reset(),
               _group('About', 'Tether $appVersion', [
+                const VersionRow(),
                 Row2('Log', sub: 'Everything the app and the PC helper did (L)', icon: Icons.receipt_long_rounded, trailing: const Icon(Icons.chevron_right_rounded), onTap: () => Nav.I.toggle('log')),
                 if (c.info != null) Row2('PC helper', sub: 'Version ${c.info!.version} · data in ${c.info!.data}', icon: Icons.dns_rounded),
                 if (c.isPcWindow)

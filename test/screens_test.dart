@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:tether/core/conn.dart';
 import 'package:tether/core/store.dart';
 import 'package:tether/core/transfers.dart';
+import 'package:tether/core/updates.dart';
 import 'package:tether/ui/apps_page.dart';
 import 'package:tether/ui/preview_sheet.dart';
 import 'package:tether/ui/shell.dart';
@@ -76,6 +77,10 @@ void main() {
       Store.I.upsert(PcLink(id: 'pc1', name: 'FAHEEM-LAPTOP', ip: '192.168.0.23', port: 47821, token: 'x', macs: ['7C:8A:E1:B9:D1:31']));
     }
 
+    // Show the update card and pill in the screenshots.
+    Updates.I
+      ..current = '1.0.3'
+      ..latest = '1.0.4';
     final key = GlobalKey();
     await tester.pumpWidget(RepaintBoundary(
       key: key,

@@ -27,6 +27,8 @@ Open, close and watch your PC from your phone.
 
 ## Update
 
+Tether tells you when there's a new version: a card on Home (and an Update pill in the PC window's title bar) opens the download page. You can also check in Settings → About.
+
 Replace the `App` folder with the new one (quit Tether from the tray first). Install the new APK over the old one. Settings, paired phones and apps are kept.
 
 ## Where things live

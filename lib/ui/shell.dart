@@ -10,6 +10,7 @@ import '../core/conn.dart';
 import '../core/fmt.dart' as fmt;
 import '../core/log.dart';
 import '../core/transfers.dart';
+import '../core/updates.dart';
 import '../main.dart' show navKey;
 import 'apps_page.dart';
 import 'clipboard_page.dart';
@@ -20,6 +21,7 @@ import 'settings_page.dart';
 import 'system_page.dart';
 import 'theme.dart';
 import 'transfers_sheet.dart';
+import 'update_card.dart';
 import 'widgets.dart';
 
 /// Where the app is and what's open over it.
@@ -467,10 +469,14 @@ class _TitlePills extends StatelessWidget {
   const _TitlePills();
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: Listenable.merge([Conn.I, Transfers.I]),
+        listenable: Listenable.merge([Conn.I, Transfers.I, Updates.I]),
         builder: (_, _) {
           final info = Conn.I.info;
           return Row(mainAxisSize: MainAxisSize.min, children: [
+            if (Updates.I.available) ...[
+              Bouncy(onTap: openUpdatePage, tooltip: 'Open the download page', child: Pill('Update: ${Updates.I.latest}', colour: t.acc, icon: Icons.system_update_alt_rounded)),
+              const SizedBox(width: 6),
+            ],
             if (Conn.I.status != PcStatus.online)
               Pill('Helper not running', colour: t.warn)
             else if (info != null && info.keepingAwake)
