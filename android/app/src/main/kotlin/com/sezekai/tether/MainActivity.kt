@@ -34,6 +34,29 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
+        // app_updater.dart: open Android's installer for a downloaded update (kit 1). Uses the
+        // existing ".files" provider, whose cache path covers the update folder.
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app_updater").setMethodCallHandler { call, result ->
+            try {
+                when (call.method) {
+                    "canInstall" -> result.success(Build.VERSION.SDK_INT < Build.VERSION_CODES.O || packageManager.canRequestPackageInstalls())
+                    "openInstallSettings" -> {
+                        startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                        result.success(true)
+                    }
+                    "install" -> {
+                        val uri = FileProvider.getUriForFile(this, "$packageName.files", File(call.argument<String>("path")!!))
+                        val i = Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+                        i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+                        startActivity(i)
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            } catch (e: Exception) {
+                result.error("update", e.message, null)
+            }
+        }
         val ch = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "tether/platform")
         channel = ch
         ch.setMethodCallHandler { call, result ->

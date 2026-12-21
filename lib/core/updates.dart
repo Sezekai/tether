@@ -1,78 +1,146 @@
 import 'dart:async';
-import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
 import '../main.dart' show appVersion;
+import 'api.dart';
+import 'app_updater.dart';
+import 'conn.dart';
 import 'log.dart';
+import 'models.dart';
 import 'store.dart';
 
-/// Checks GitHub for a newer Tether release when the app starts (and twice a day while it runs).
-/// It never downloads anything: Update opens the release page so the owner installs it themselves.
+/// Every update Tether knows about:
+/// - this phone's own Tether app (Android: [AppUpdater], which downloads the APK and opens the installer);
+/// - Tether on the PC and the PC apps in the list, which the helper checks, downloads and installs
+///   (/updates). The list is fetched every few minutes, and every 1.5 s while an update is running or
+///   a screen that shows progress is open.
 class Updates extends ChangeNotifier {
   Updates._();
   static final Updates I = Updates._();
 
   static const repo = 'Sezekai/tether';
-  static const releasesPage = 'https://github.com/$repo/releases/latest';
 
-  String current = appVersion;
-  String latest = '';
-  String pageUrl = releasesPage;
-  DateTime? checkedAt;
-  bool checking = false;
+  /// From the helper: "tether" first, then the apps.
+  List<UpdateInfo> pc = [];
   String error = '';
+  DateTime? fetchedAt;
   Timer? _timer;
-
-  bool get available => latest.isNotEmpty && isNewer(latest, current);
-
-  /// Hidden on Home after "Later", until a newer version than this one comes out.
-  bool get dismissed => Store.I.get<String>('update.dismissed', '') == latest;
-  void dismiss() => Store.I.set('update.dismissed', latest);
+  int _users = 0;
+  bool _started = false;
 
   void start() {
-    unawaited(Future<void>.delayed(const Duration(seconds: 2), check));
-    _timer ??= Timer.periodic(const Duration(hours: 12), (_) => check());
+    if (_started) return;
+    _started = true;
+    if (Platform.isAndroid) {
+      AppUpdater.setUp(UpdateConfig(
+        appName: 'Tether',
+        repo: repo,
+        current: appVersion,
+        log: (m, {warn = false}) => warn ? AppLog.I.warn(m) : AppLog.I.info(m),
+      )).addListener(notifyListeners);
+      unawaited(Future<void>.delayed(const Duration(seconds: 2), AppUpdater.I.check));
+      Timer.periodic(const Duration(hours: 12), (_) => AppUpdater.I.check());
+    }
+    Conn.I.addListener(_connChanged);
+    _schedule();
   }
 
-  Future<void> check() async {
-    if (checking) return;
-    checking = true;
-    error = '';
-    notifyListeners();
-    final client = HttpClient()..connectionTimeout = const Duration(seconds: 8);
-    try {
-      final req = await client.getUrl(Uri.parse('https://api.github.com/repos/$repo/releases/latest'));
-      req.headers.set(HttpHeaders.acceptHeader, 'application/vnd.github+json');
-      req.headers.set(HttpHeaders.userAgentHeader, 'Tether/$current');
-      final res = await req.close().timeout(const Duration(seconds: 15));
-      final body = await res.transform(utf8.decoder).join();
-      if (res.statusCode != 200) throw HttpException('GitHub answered ${res.statusCode}');
-      final m = jsonDecode(body) as Map;
-      latest = (m['tag_name'] as String? ?? '').replaceFirst(RegExp('^v'), '');
-      pageUrl = m['html_url'] as String? ?? releasesPage;
-      checkedAt = DateTime.now();
-      AppLog.I.info(available ? 'Tether $latest is available (this is $current).' : 'Tether is up to date ($current).');
-    } catch (e) {
-      error = e is SocketException || e is TimeoutException ? 'Couldn\'t reach GitHub. Check the internet connection.' : 'The update check didn\'t work: $e';
-      AppLog.I.warn(error);
-    } finally {
-      client.close();
-      checking = false;
-      notifyListeners();
+  bool _wasOnline = false;
+  void _connChanged() {
+    if (Conn.I.online && !_wasOnline) unawaited(refresh());
+    _wasOnline = Conn.I.online;
+  }
+
+  bool get _fast => _users > 0 || pc.any((u) => u.busy);
+
+  void _schedule() {
+    if (!_started) return; // tests draw screens without the timers
+    _timer?.cancel();
+    _timer = Timer(_fast ? const Duration(milliseconds: 1500) : const Duration(minutes: 5), () async {
+      await refresh();
+      _schedule();
+    });
+  }
+
+  /// A screen showing update progress is open: refresh often.
+  void attach() {
+    _users++;
+    if (_users == 1) {
+      unawaited(refresh());
+      _schedule();
     }
+  }
+
+  void detach() => _users = (_users - 1).clamp(0, 999);
+
+  Future<void> refresh() async {
+    final api = Conn.I.api;
+    if (api == null || !Conn.I.online) return;
+    try {
+      pc = await api.updates();
+      error = '';
+      fetchedAt = DateTime.now();
+    } on ApiError catch (e) {
+      error = e.message;
+    }
+    notifyListeners();
+  }
+
+  /// Check GitHub again for everything (the phone's own app too).
+  Future<String> checkNow() async {
+    if (Platform.isAndroid) unawaited(AppUpdater.I.check());
+    final api = Conn.I.api;
+    if (api == null || !Conn.I.online) return 'The PC isn\'t connected, so only this phone was checked.';
+    try {
+      final r = await api.checkUpdates();
+      await refresh();
+      return r.message;
+    } on ApiError catch (e) {
+      return e.message;
+    }
+  }
+
+  UpdateInfo? forApp(String id) => pc.where((u) => u.id == id).firstOrNull;
+  UpdateInfo? get self => forApp(UpdateInfo.selfId);
+
+  /// Tether on this phone (Android only).
+  bool get phoneAvailable => Platform.isAndroid && AppUpdater.I.available;
+
+  /// What the Home card shows: available, updating, or finished in the last ten minutes.
+  List<UpdateInfo> get shown => pc.where((u) => u.available || u.busy || (u.finished && u.elapsed.inMinutes < 10 && u.message.isNotEmpty)).toList();
+
+  /// For "Later" on Home: the versions on offer right now.
+  String get _offerKey => [if (phoneAvailable) 'phone:${AppUpdater.I.latest!.version}', for (final u in pc.where((u) => u.available)) '${u.id}:${u.latest}'].join(',');
+  bool get dismissed => _offerKey.isNotEmpty && Store.I.get<String>('update.dismissed', '') == _offerKey && !pc.any((u) => u.busy);
+  void dismiss() {
+    Store.I.set('update.dismissed', _offerKey);
+    notifyListeners();
+  }
+
+  bool get anyAvailable => phoneAvailable || pc.any((u) => u.available);
+
+  Future<Result> startPc(UpdateInfo u, {bool force = false}) async {
+    final api = Conn.I.api;
+    if (api == null) return Result(false, 'The PC isn\'t connected.');
+    try {
+      final r = await api.startUpdate(u.id, force: force);
+      await refresh();
+      _schedule();
+      return r;
+    } on ApiError catch (e) {
+      return Result(false, e.message);
+    }
+  }
+
+  Future<void> cancelPc(UpdateInfo u) async {
+    try {
+      await Conn.I.api?.cancelUpdate(u.id);
+      await refresh();
+    } on ApiError catch (_) {}
   }
 
   /// True when version [a] (like "1.2.0") is newer than [b]. A dev build is never "newer than" a release.
-  static bool isNewer(String a, String b) {
-    List<int> parts(String v) => v.split(RegExp(r'[.+-]')).take(3).map((p) => int.tryParse(p) ?? -1).toList();
-    if (b == 'dev') return false;
-    final x = parts(a), y = parts(b);
-    for (var i = 0; i < 3; i++) {
-      final xi = i < x.length ? x[i] : 0, yi = i < y.length ? y[i] : 0;
-      if (xi != yi) return xi > yi;
-    }
-    return false;
-  }
+  static bool isNewer(String a, String b) => AppUpdater.newer(a, b);
 }

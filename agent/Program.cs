@@ -35,6 +35,7 @@ public static class Program
         Log.Info($"Tether {Version} starting. Program: {Paths.AppDir}. Data: {Paths.Data}.");
         Config.Load();
         Config.FindAppsOnFirstRun();
+        Updates.TidyOnStart();
         Config.WriteLocalFile(Config.Settings.Port);
 
         Tray.Start();

@@ -78,9 +78,7 @@ void main() {
     }
 
     // Show the update card and pill in the screenshots.
-    Updates.I
-      ..current = '1.0.3'
-      ..latest = '1.0.4';
+    Updates.I.pc = await api.updates();
     final key = GlobalKey();
     await tester.pumpWidget(RepaintBoundary(
       key: key,

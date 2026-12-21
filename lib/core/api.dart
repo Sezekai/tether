@@ -37,6 +37,12 @@ abstract class Api {
   Future<Result> removeApp(String id);
   Future<void> reorderApps(List<String> ids);
   Future<List<StartMenuItem>> startMenu();
+
+  /// Updates for the apps in the list and Tether itself ("tether").
+  Future<List<UpdateInfo>> updates();
+  Future<Result> checkUpdates();
+  Future<Result> startUpdate(String id, {bool force = false, bool? reopen});
+  Future<Result> cancelUpdate(String id);
   String appIconUrl(String id) => '$baseUrl/apps/$id/icon?t=${Uri.encodeQueryComponent(token)}';
 
   Future<SystemInfo> system();
@@ -172,6 +178,16 @@ class HttpApi extends Api {
   Future<Result> closeApp(String id, {bool force = false}) => _result('POST', '/apps/$id/close', {'force': force});
   @override
   Future<Result> saveApp(Map<String, Object?> app) => _result('POST', '/apps', app);
+  @override
+  Future<List<UpdateInfo>> updates() async =>
+      ((await _json('GET', '/updates')) as List).map((e) => UpdateInfo.fromJson(e as Map)).toList();
+  @override
+  Future<Result> checkUpdates() async => Result.fromJson((await _json('POST', '/updates/check', timeout: const Duration(seconds: 90))) as Map? ?? {'ok': true});
+  @override
+  Future<Result> startUpdate(String id, {bool force = false, bool? reopen}) =>
+      _result('POST', '/updates/${Uri.encodeComponent(id)}/start', {'force': force, 'reopen': reopen});
+  @override
+  Future<Result> cancelUpdate(String id) => _result('POST', '/updates/${Uri.encodeComponent(id)}/cancel');
   @override
   Future<Result> removeApp(String id) => _result('DELETE', '/apps/$id');
   @override

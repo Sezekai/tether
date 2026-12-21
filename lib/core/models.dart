@@ -135,6 +135,46 @@ class AppInfo {
       };
 }
 
+/// One app's (or Tether's own, id "tether") version, its newest release, and the update in progress.
+class UpdateInfo {
+  UpdateInfo.fromJson(Map m)
+      : id = _v(m, 'id', ''),
+        name = _v(m, 'name', ''),
+        supported = _v(m, 'supported', false),
+        reason = _v(m, 'reason', ''),
+        installed = _v(m, 'installed', ''),
+        latest = _v(m, 'latest', ''),
+        available = _v(m, 'available', false),
+        size = _v(m, 'size', 0),
+        notes = _v(m, 'notes', ''),
+        page = _v(m, 'page', ''),
+        checkedAt = _v(m, 'checkedAt', 0),
+        checkError = _v(m, 'checkError', ''),
+        phase = _v(m, 'phase', 'idle'),
+        step = _v(m, 'step', ''),
+        received = _v(m, 'received', 0),
+        total = _v(m, 'total', 0),
+        elapsed = Duration(milliseconds: _v(m, 'elapsedMs', 0)),
+        leftMs = _v(m, 'leftMs', -1),
+        bytesPerSec = _v(m, 'bytesPerSec', 0.0),
+        message = _v(m, 'message', ''),
+        running = _v(m, 'running', false),
+        canQuit = _v(m, 'canQuit', false);
+  final String id, name, reason, installed, latest, notes, page, checkError, phase, step, message;
+  final bool supported, available, running, canQuit;
+  final int size, checkedAt, received, total, leftMs;
+  final Duration elapsed;
+  final double bytesPerSec;
+
+  static const selfId = 'tether';
+  bool get busy => phase == 'downloading' || phase == 'checking' || phase == 'closing' || phase == 'installing';
+  bool get finished => phase == 'done' || phase == 'failed';
+  bool get failed => phase == 'failed';
+  double? get fraction => phase == 'downloading' && total > 0 ? (received / total).clamp(0.0, 1.0) : null;
+  Duration? get left => leftMs < 0 ? null : Duration(milliseconds: leftMs);
+  bool get canStop => phase == 'downloading' || phase == 'checking';
+}
+
 class StartMenuItem {
   StartMenuItem.fromJson(Map m)
       : name = _v(m, 'name', ''),

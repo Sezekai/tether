@@ -473,8 +473,12 @@ class _TitlePills extends StatelessWidget {
         builder: (_, _) {
           final info = Conn.I.info;
           return Row(mainAxisSize: MainAxisSize.min, children: [
-            if (Updates.I.available) ...[
-              Bouncy(onTap: openUpdatePage, tooltip: 'Open the download page', child: Pill('Update: ${Updates.I.latest}', colour: t.acc, icon: Icons.system_update_alt_rounded)),
+            if (Updates.I.self case final u? when u.available || u.busy) ...[
+              Bouncy(
+                  onTap: u.busy ? null : () => updatePcApp(context, u),
+                  tooltip: u.busy ? u.step : 'Download and install Tether ${u.latest}',
+                  child: Pill(u.busy ? '${u.step}${u.fraction != null ? ' · ${(u.fraction! * 100).floor()}%' : ''}' : 'Update: ${u.latest}',
+                      colour: t.acc, icon: Icons.system_update_alt_rounded, pulse: u.busy)),
               const SizedBox(width: 6),
             ],
             if (Conn.I.status != PcStatus.online)

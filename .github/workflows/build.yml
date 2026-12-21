@@ -59,6 +59,11 @@ jobs:
           Copy-Item "build\agent\Tether.exe" $app
           Copy-Item -Recurse "build\windows\x64\runner\Release\*" "$app\Window"
           Copy-Item "assets\fonts\Nunito-OFL.txt", "assets\fonts\Fredoka-OFL.txt", "assets\fonts\JetBrainsMono-OFL.txt" $app
+          # Updates from inside Tether (app-standards UPDATES.md).
+          $v = "${{ steps.ver.outputs.version }}"
+          Copy-Item "tools\updates\apply-update.ps1" $app
+          $info = [ordered]@{ schema = 1; id = "tether"; name = "Tether"; version = $v; repo = "Sezekai/tether"; exe = "Tether.exe"; quitArg = ""; windowsAsset = "-windows.zip"; androidAsset = "-android.apk"; androidPackage = "com.sezekai.tether" }
+          [IO.File]::WriteAllText((Join-Path $app "app-info.json"), ($info | ConvertTo-Json))
           Get-ChildItem $app | Format-Table Name, Length
           $mb = [math]::Round((Get-Item "$app\Tether.exe").Length / 1MB, 1)
           Write-Host "Helper size: $mb MB"

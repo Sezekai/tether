@@ -87,6 +87,13 @@ public sealed record AppEditDto(
     int AutoCloseMinutes);
 
 public sealed record CloseRequest(bool Force);
+
+/// <summary>One app's (or Tether's own) version, newest release, and the update in progress.</summary>
+public sealed record UpdateDto(
+    string Id, string Name, bool Supported, string Reason, string Installed, string Latest, bool Available, long Size,
+    string Notes, string Page, long CheckedAt, string CheckError, string Phase, string Step, long Received, long Total,
+    long ElapsedMs, long LeftMs, double BytesPerSec, string Message, bool Running, bool CanQuit);
+public sealed record UpdateRequest(bool Force, bool? Reopen);
 public sealed record StartMenuItem(string Name, string Path, string Target);
 
 public sealed record GpuDto(string Name, double Load, double MemUsedMb, double MemTotalMb, double TempC);
@@ -141,6 +148,8 @@ public sealed record MoveStorageRequest(string To);
 [JsonSerializable(typeof(AppDto))]
 [JsonSerializable(typeof(AppEditDto))]
 [JsonSerializable(typeof(CloseRequest))]
+[JsonSerializable(typeof(List<UpdateDto>))]
+[JsonSerializable(typeof(UpdateRequest))]
 [JsonSerializable(typeof(List<StartMenuItem>))]
 [JsonSerializable(typeof(SystemDto))]
 [JsonSerializable(typeof(List<ProcDto>))]

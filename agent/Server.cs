@@ -211,6 +211,17 @@ public static class Server
         });
         Get("/startmenu", async (HttpContext c) => await Json(c, await StartMenu.List(), J.Default.ListStartMenuItem));
 
+        // ---------- Updates (the apps in the list, and Tether itself as "tether") ----------
+        Get("/updates", (HttpContext c) => Json(c, Updates.List(), J.Default.ListUpdateDto));
+        Post("/updates/check", async (HttpContext c) => await Ok(c, await Updates.CheckNow()));
+        Post("/updates/{id}/start", async (HttpContext c) =>
+        {
+            var id = Rv(c, "id");
+            var req = await Body(c, J.Default.UpdateRequest);
+            await Ok(c, Updates.Start(id, req?.Force ?? false, req?.Reopen, fromPhone: !Local(c)));
+        });
+        Post("/updates/{id}/cancel", (HttpContext c) => Ok(c, Updates.Cancel(Rv(c, "id"))));
+
         // ---------- System and processes ----------
         Get("/system", (HttpContext c) => Json(c, Monitor.Get(), J.Default.SystemDto));
         Get("/processes", (HttpContext c) =>

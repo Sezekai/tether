@@ -1,3 +1,21 @@
+# Tether 1.1.0
+
+**Update your PC apps from your phone**
+- Tether checks GitHub for new versions of the apps in your list (Docket today; your other apps as they add support) and of Tether itself. Home shows an **Updates** card; each app's tile shows "Update: …", and its sheet has a Version and updates section.
+- **Update** downloads the new version on the PC with a progress bar, percentage, speed, time elapsed and time left (Stop cancels it), and checks it's complete and undamaged.
+- If the app is open, Tether closes it properly first (even when it's in the tray), puts the new version in place of the old `App` folder, and opens it again. Its settings and files aren't touched. If anything goes wrong, the old version is put back and the card says why.
+- If an app won't close, nothing is changed and you can choose **Force update**.
+- Apps that can't be updated from Tether yet say so on their sheet.
+
+**Tether updates itself**
+- **Tether on the PC:** Update downloads and installs it, then Tether restarts on the PC. The phone reconnects by itself after a few seconds. In the PC window, the title bar's "Update" pill does the same.
+- **Tether on this phone:** Update downloads the new APK with progress, then Android's installer opens: press **Install**. The first time, Android asks you to allow installing from Tether.
+- Settings → About shows both, with **Check for updates**.
+
+This is the last version of Tether you need to install by hand (PC and phone).
+
+---
+
 # Tether 1.0.4
 
 - **Update check** on the phone and the PC. When Tether starts (and twice a day while it runs) it asks GitHub for the newest release. If there's a newer one, a card at the top of Home says so (and the PC window's title bar shows an "Update" pill). **Update** opens the download page in your browser so you can install it yourself; **Later** hides the card until the next version.

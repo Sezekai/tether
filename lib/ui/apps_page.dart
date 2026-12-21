@@ -7,9 +7,11 @@ import '../core/api.dart';
 import '../core/conn.dart';
 import '../core/fmt.dart' as fmt;
 import '../core/models.dart';
+import '../core/updates.dart';
 import 'page.dart';
 import 'shell.dart';
 import 'theme.dart';
+import 'update_card.dart';
 import 'widgets.dart';
 
 /// Keeps the app list fresh while a screen that shows it is open.
@@ -95,7 +97,7 @@ class AppsPage extends StatefulWidget {
 class _AppsPageState extends State<AppsPage> with _Feed {
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: Listenable.merge([AppsFeed.I, Conn.I]),
+        listenable: Listenable.merge([AppsFeed.I, Conn.I, Updates.I]),
         builder: (context, _) {
           if (!Conn.I.online) {
             return PageFrame(section: Section.apps, subtitle: 'Open and close programs on your PC', children: [
@@ -218,7 +220,11 @@ class AppTile extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(app.name, style: t.label.copyWith(fontSize: t.textSize + 1), maxLines: 2, overflow: TextOverflow.ellipsis),
               const SizedBox(height: 4),
-              Pill(app.state == 'opening' && l != null ? '${l.step} · ${l.pct}%' : app.stateLabel, colour: stateColour, pulse: app.busy),
+              Wrap(spacing: 6, runSpacing: 4, children: [
+                Pill(app.state == 'opening' && l != null ? '${l.step} · ${l.pct}%' : app.stateLabel, colour: stateColour, pulse: app.busy),
+                if (Updates.I.forApp(app.id) case final u? when u.available || u.busy)
+                  Pill(u.busy ? 'Updating' : 'Update: ${u.latest}', colour: t.acc, icon: Icons.system_update_alt_rounded, pulse: u.busy),
+              ]),
             ]),
           ),
           _OpenSwitch(app: app, colour: colour),
@@ -249,6 +255,11 @@ class AppTile extends StatelessWidget {
             style: t.small.copyWith(fontFeatures: const [FontFeature.tabularFigures()]),
           ),
         ],
+        if (!compact)
+          if (Updates.I.forApp(app.id) case final u? when u.busy || (u.finished && u.message.isNotEmpty && u.elapsed.inMinutes < 10)) ...[
+            const SizedBox(height: 10),
+            UpdateRow(u, colour: colour, title: u.busy ? 'Updating to ${u.latest}' : 'Update'),
+          ],
         if (!app.exeFound) ...[
           const SizedBox(height: 8),
           Text('The program isn\'t at its saved place any more.', style: t.small.copyWith(color: t.warn)),
@@ -329,7 +340,7 @@ class _AppSheetState extends State<_AppSheet> with _Feed {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-        listenable: AppsFeed.I,
+        listenable: Listenable.merge([AppsFeed.I, Updates.I]),
         builder: (context, _) {
           final a = AppsFeed.I.apps?.where((x) => x.id == widget.id).firstOrNull;
           if (a == null) return const SizedBox(height: 200, child: Center(child: Text('That app was removed.')));
@@ -366,6 +377,8 @@ class _AppSheetState extends State<_AppSheet> with _Feed {
                   }),
                 ],
               ]),
+              const SizedBox(height: 18),
+              AppUpdateSection(id: a.id, colour: c),
               const SizedBox(height: 18),
               Text('Keep the PC awake', style: t.label),
               const SizedBox(height: 6),

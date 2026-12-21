@@ -191,9 +191,138 @@ public static class SelfTest
         var after = await http.GetAsync("/info");
         if (forget.IsSuccessStatusCode && (int)after.StatusCode == 401) Pass("a phone can forget itself, and its token stops working"); else Fail("forget phone");
 
+        await UpdateTest(http, local);
+
         var log = await local.GetStringAsync("/log?since=0");
         if (log.Length > 50) Pass("the log is readable"); else Fail("log");
         try { Directory.Delete(play, true); } catch { }
+    }
+
+    /// <summary>
+    /// Updating an app from the phone: a fake app (a copy of ping.exe with an app-info.json saying 1.0.0)
+    /// and a stand-in for GitHub offering 1.1.0. While the app runs and can't be asked to close, the
+    /// update must stop without changing anything; Force update must then put 1.1.0 in place.
+    /// </summary>
+    static async Task UpdateTest(HttpClient http, HttpClient local)
+    {
+        var script = Path.Combine(Paths.AppDir, "apply-update.ps1");
+        var ping = Path.Combine(Environment.SystemDirectory, "PING.EXE");
+        if (!File.Exists(script) || !File.Exists(ping)) { Warn("skipped the update test (needs the packaged apply-update.ps1 and ping.exe)"); return; }
+        var updates = JsonSerializer.Deserialize(await http.GetStringAsync("/updates"), J.Default.ListUpdateDto)!;
+        var self = updates.FirstOrDefault(u => u.Id == Updates.SelfId);
+        if (self is { Supported: true } && self.Installed == Program.Version) Pass($"Tether can update itself (app-info.json says {self.Installed})");
+        else Fail($"Tether's own update entry: {self?.Reason} {self?.Installed}");
+
+        var root = Path.Combine(Path.GetTempPath(), "tether-update-test-" + Guid.NewGuid().ToString("N")[..6]);
+        var app = Path.Combine(root, "Fake", "App");
+        Directory.CreateDirectory(app);
+        var exe = Path.Combine(app, "FakeApp.exe");
+        File.Copy(ping, exe);
+        static string Info(string v) => $"{{\"schema\":1,\"name\":\"Fake\",\"version\":\"{v}\",\"repo\":\"test/fake\",\"exe\":\"FakeApp.exe\",\"windowsAsset\":\"-windows.zip\"}}";
+        File.WriteAllText(Path.Combine(app, "app-info.json"), Info("1.0.0"));
+
+        // The new release.
+        var zipPath = Path.Combine(root, "Fake-v1.1.0-windows.zip");
+        using (var z = System.IO.Compression.ZipFile.Open(zipPath, System.IO.Compression.ZipArchiveMode.Create))
+        {
+            void Add(string name, byte[] data) { using var s = z.CreateEntry("Fake/App/" + name).Open(); s.Write(data); }
+            Add("app-info.json", Encoding.UTF8.GetBytes(Info("1.1.0")));
+            Add("FakeApp.exe", File.ReadAllBytes(ping));
+            Add("apply-update.ps1", File.ReadAllBytes(script));
+            Add("new.txt", Encoding.UTF8.GetBytes("only in 1.1.0"));
+        }
+        var zip = File.ReadAllBytes(zipPath);
+        var sha = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(zip)).ToLowerInvariant();
+
+        // A stand-in for GitHub.
+        var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+        listener.Start();
+        int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+        var release = $"{{\"tag_name\":\"v1.1.0\",\"html_url\":\"http://127.0.0.1:{port}/\",\"body\":\"- test\",\"assets\":[{{\"name\":\"Fake-v1.1.0-windows.zip\",\"size\":{zip.Length},\"digest\":\"sha256:{sha}\",\"browser_download_url\":\"http://127.0.0.1:{port}/zip\"}}]}}";
+        using var stop = new CancellationTokenSource();
+        _ = Task.Run(async () =>
+        {
+            while (!stop.IsCancellationRequested)
+            {
+                System.Net.Sockets.TcpClient c;
+                try { c = await listener.AcceptTcpClientAsync(stop.Token); } catch { break; }
+                _ = Task.Run(async () =>
+                {
+                    using (c)
+                    {
+                        var ns = c.GetStream();
+                        var buf = new byte[8192]; var head = new StringBuilder();
+                        while (!head.ToString().Contains("\r\n\r\n")) { int n = await ns.ReadAsync(buf); if (n == 0) return; head.Append(Encoding.ASCII.GetString(buf, 0, n)); }
+                        var path = head.ToString().Split(' ')[1];
+                        var body = path.EndsWith("/zip") ? zip : Encoding.UTF8.GetBytes(release);
+                        var type = path.EndsWith("/zip") ? "application/octet-stream" : "application/json";
+                        await ns.WriteAsync(Encoding.ASCII.GetBytes($"HTTP/1.1 200 OK\r\nContent-Type: {type}\r\nContent-Length: {body.Length}\r\nConnection: close\r\n\r\n"));
+                        await ns.WriteAsync(body);
+                    }
+                });
+            }
+        });
+        Environment.SetEnvironmentVariable("TETHER_GITHUB", $"http://127.0.0.1:{port}");
+        Environment.SetEnvironmentVariable("TETHER_TEST_FAST", "1");
+        Process? running = null;
+        string? id = null;
+        try
+        {
+            var add = await local.PostAsync("/apps", Json(new AppEditDto(null, "Fake", exe, "", "", "process", 0, "never", 0), J.Default.AppEditDto));
+            var apps = JsonSerializer.Deserialize(await http.GetStringAsync("/apps"), J.Default.ListAppDto)!;
+            id = apps.FirstOrDefault(a => a.Name == "Fake")?.Id;
+            if (!add.IsSuccessStatusCode || id == null) { Fail("adding the fake app for the update test"); return; }
+            await local.PostAsync("/updates/check", null);
+            UpdateDto? U() => JsonSerializer.Deserialize(http.GetStringAsync("/updates").Result, J.Default.ListUpdateDto)!.FirstOrDefault(u => u.Id == id);
+            var u = U();
+            if (u is { Supported: true, Available: true, Latest: "1.1.0", Installed: "1.0.0" }) Pass($"the phone sees an update for the fake app: {u.Installed} → {u.Latest} ({u.Size} bytes)");
+            else { Fail($"update not seen: {u?.Reason} {u?.CheckError} {u?.Installed}->{u?.Latest}"); return; }
+
+            async Task<(UpdateDto? Last, string Seen)> Follow()
+            {
+                var seen = new List<string>(); UpdateDto? last = null;
+                for (int i = 0; i < 240; i++)
+                {
+                    await Task.Delay(500);
+                    last = U();
+                    var tag = last?.Phase + (last?.Phase == "downloading" ? $" {last.Received}/{last.Total}" : "");
+                    if (seen.Count == 0 || seen[^1] != tag) seen.Add(tag ?? "");
+                    if (last?.Phase is "done" or "failed" or "idle") break;
+                }
+                return (last, string.Join(" · ", seen));
+            }
+
+            // 1. It's open and can't be asked to close: nothing may change.
+            running = Process.Start(new ProcessStartInfo(exe, "-n 300 127.0.0.1") { UseShellExecute = false, CreateNoWindow = true });
+            await Task.Delay(1000);
+            await http.PostAsync($"/updates/{id}/start", Json(new UpdateRequest(false, null), J.Default.UpdateRequest));
+            var (r1, seen1) = await Follow();
+            bool unchanged = File.ReadAllText(Path.Combine(app, "app-info.json")).Contains("1.0.0") && !File.Exists(Path.Combine(app, "new.txt"));
+            if (r1?.Phase == "failed" && unchanged && !running.HasExited) Pass($"an app that won't close isn't touched: \"{r1.Message}\" ({seen1})");
+            else Fail($"update of a running app: {r1?.Phase} \"{r1?.Message}\", unchanged {unchanged} ({seen1})");
+
+            // 2. Force update: it's ended, updated, and not reopened.
+            await http.PostAsync($"/updates/{id}/start", Json(new UpdateRequest(true, false), J.Default.UpdateRequest));
+            var (r2, seen2) = await Follow();
+            bool updated = File.ReadAllText(Path.Combine(app, "app-info.json")).Contains("1.1.0") && File.Exists(Path.Combine(app, "new.txt"));
+            if (r2?.Phase == "done" && updated && running.HasExited) Pass($"Force update put 1.1.0 in place: \"{r2.Message}\" ({seen2})");
+            else Fail($"forced update: {r2?.Phase} \"{r2?.Message}\", updated {updated}, ended {running.HasExited} ({seen2})");
+            if (!Directory.Exists(Path.Combine(root, "Fake", "App.old"))) Pass("the old version was tidied away"); else Warn("App.old was left behind");
+            var after = U();
+            if (after is { Installed: "1.1.0", Available: false }) Pass("the fake app now reports 1.1.0, up to date"); else Fail($"after the update it says {after?.Installed}");
+        }
+        finally
+        {
+            try { if (running is { HasExited: false }) running.Kill(); } catch { }
+            stop.Cancel();
+            listener.Stop();
+            Environment.SetEnvironmentVariable("TETHER_GITHUB", null);
+            Environment.SetEnvironmentVariable("TETHER_TEST_FAST", null);
+            if (id != null) await http.DeleteAsync($"/apps/{id}");
+            var log = Path.Combine(root, "Fake", ".update-tether", "update.log");
+            if (File.Exists(log)) Report.AppendLine("      update.log: " + File.ReadAllText(log).Replace("\n", "\n      "));
+            try { Directory.Delete(root, true); } catch { }
+        }
     }
 
     static StringContent Json<T>(T value, System.Text.Json.Serialization.Metadata.JsonTypeInfo<T> info) =>

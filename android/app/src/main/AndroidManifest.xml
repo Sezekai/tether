@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Talks to Tether on your PC over your home Wi-Fi, and sends the wake signal. -->
     <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- Installing an update Tether downloaded (Android asks the user the first time). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE"/>
     <uses-permission android:name="android.permission.ACCESS_WIFI_STATE"/>
     <!-- Only for Android 9 and older, to save into Downloads/Tether. -->

@@ -76,6 +76,19 @@ class DemoApi extends Api {
         AppInfo.fromJson({'id': 'a6', 'name': 'Vesper', 'path': r'E:\Pictures\Vesper\App\Vesper.exe', 'state': 'running', 'cpuPct': 11.0, 'ramMb': 230.0, 'pids': [3300]}),
       ];
   @override
+  Future<List<UpdateInfo>> updates() async => [
+        UpdateInfo.fromJson({'id': 'tether', 'name': 'Tether', 'supported': true, 'installed': '1.1.0', 'latest': '1.1.1', 'available': true, 'size': 21 * 1048576, 'checkedAt': DateTime.now().millisecondsSinceEpoch}),
+        UpdateInfo.fromJson({'id': 'a1', 'name': 'Shiori', 'supported': true, 'installed': '2.3.0', 'latest': '2.4.0', 'available': true, 'size': 31 * 1048576, 'running': true, 'canQuit': true, 'notes': '- Faster page turns'}),
+        UpdateInfo.fromJson({'id': 'a6', 'name': 'Vesper', 'supported': true, 'installed': '0.9.1', 'latest': '0.9.2', 'available': true, 'size': 26 * 1048576, 'phase': 'downloading', 'step': 'Downloading', 'received': 11 * 1048576, 'total': 26 * 1048576, 'elapsedMs': 6400, 'leftMs': 8800, 'bytesPerSec': 1.7 * 1048576}),
+        UpdateInfo.fromJson({'id': 'a3', 'name': 'Claude', 'supported': false, 'reason': 'It can\'t be updated from Tether yet: its folder has no app-info.json.'}),
+      ];
+  @override
+  Future<Result> checkUpdates() async => Result(true, '2 updates available.');
+  @override
+  Future<Result> startUpdate(String id, {bool force = false, bool? reopen}) async => Result(true, 'Updating…');
+  @override
+  Future<Result> cancelUpdate(String id) async => Result(true, 'Stopping…');
+  @override
   Future<Result> openApp(String id) async => Result(true, 'Opening…');
   @override
   Future<Result> closeApp(String id, {bool force = false}) async => Result(true, 'Closing…');
