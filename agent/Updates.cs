@@ -135,10 +135,14 @@ public static class Updates
 
     public static async Task<(bool Ok, string Message)> CheckNow()
     {
-        if (_checking) return (true, "Already checking.");
-        if (Now - _lastCheckAll < 60_000 && _lastCheckAll != 0) return (true, "Checked less than a minute ago.");
+        // A check already running (the automatic one) finishes first.
+        for (int i = 0; i < 150 && _checking; i++) await Task.Delay(200);
         Refresh();
-        await CheckAll(true);
+        bool allChecked;
+        lock (Gate) allChecked = States.Values.Where(x => x.Reason.Length == 0).All(x => x.CheckedAt > 0);
+        // GitHub allows 60 requests an hour without signing in: at most one full check a minute,
+        // but an app nobody has checked yet (just added) is always checked.
+        if (!(allChecked && Now - _lastCheckAll < 60_000 && _lastCheckAll != 0)) await CheckAll(true);
         lock (Gate)
         {
             int n = States.Values.Count(s => s.Reason.Length == 0 && Newer(s.Latest, s.Installed));
