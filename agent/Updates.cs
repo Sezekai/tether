@@ -27,6 +27,8 @@ public static class Updates
         // From app-info.json
         public string Folder = "", Exe = "", Repo = "", Installed = "", QuitArg = "", Asset = "-windows.zip";
         public string Reason = "";
+        /// <summary>Program names that count as the app running wherever they run from (Electron portable apps).</summary>
+        public List<string> Names = new();
         // From GitHub
         public string Latest = "", Notes = "", Page = "", AssetName = "", Url = "", Sha256 = "", CheckError = "";
         public long Size;
@@ -114,6 +116,9 @@ public static class Updates
             s.Installed = Str("version");
             s.QuitArg = Str("quitArg");
             s.Asset = Str("windowsAsset", "-windows.zip");
+            s.Names = r.TryGetProperty("processNames", out var pn) && pn.ValueKind == JsonValueKind.Array
+                ? pn.EnumerateArray().Where(x => x.ValueKind == JsonValueKind.String).Select(x => Path.GetFileNameWithoutExtension(x.GetString() ?? "")).Where(x => x.Length > 0).ToList()
+                : new List<string>();
             if (s.Repo.Length == 0 || s.Installed.Length == 0) s.Reason = "Its app-info.json doesn't say which GitHub repo or version it is.";
         }
         catch (Exception ex) { s.Reason = $"Its app-info.json couldn't be read: {ex.Message}"; }
@@ -210,10 +215,14 @@ public static class Updates
         return false;
     }
 
-    static List<Procs.Info> RunningFrom(string folder)
+    static List<Procs.Info> RunningFrom(string folder, List<string>? names = null) =>
+        Procs.Snapshot().Where(p => p.Pid != Environment.ProcessId && Matches(p, folder, names)).ToList();
+
+    static bool Matches(Procs.Info p, string folder, List<string>? names)
     {
         var prefix = folder.TrimEnd('\\') + "\\";
-        return Procs.Snapshot().Where(p => p.Path != null && p.Path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) && p.Pid != Environment.ProcessId).ToList();
+        if (p.Path != null && p.Path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)) return true;
+        return names != null && names.Count > 0 && names.Contains(Path.GetFileNameWithoutExtension(p.Name), StringComparer.OrdinalIgnoreCase);
     }
 
     static UpdateDto Dto(State s)
@@ -226,7 +235,7 @@ public static class Updates
             bps = t1 > t0 ? (b1 - b0) * 1000.0 / (t1 - t0) : 0;
         }
         long left = s.Phase == "downloading" && bps > 0 && s.Total > 0 ? (long)((s.Total - s.Received) / bps * 1000) : -1;
-        bool running = s.Folder.Length > 0 && s.Id != SelfId && RunningFromCached(s.Folder);
+        bool running = s.Folder.Length > 0 && s.Id != SelfId && RunningFromCached(s.Folder, s.Names);
         return new UpdateDto(s.Id, s.Name, s.Reason.Length == 0, s.Reason, s.Installed, s.Latest,
             s.Reason.Length == 0 && Newer(s.Latest, s.Installed) && s.Url.Length > 0, s.Size, s.Notes, s.Page, s.CheckedAt, s.CheckError,
             s.Phase, s.Step, s.Received, s.Total, el, left, Math.Round(bps), s.Message, running, s.QuitArg.Length > 0);
@@ -235,11 +244,10 @@ public static class Updates
     // Process lists are a little costly; the phone asks every 1.5 s.
     static long _procsAt;
     static List<Procs.Info> _procs = new();
-    static bool RunningFromCached(string folder)
+    static bool RunningFromCached(string folder, List<string> names)
     {
         if (Now - _procsAt > 3000) { _procs = Procs.Snapshot(); _procsAt = Now; }
-        var prefix = folder.TrimEnd('\\') + "\\";
-        return _procs.Any(p => p.Path != null && p.Path.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+        return _procs.Any(p => Matches(p, folder, names));
     }
 
     // ------------------------------------------------------------------ updating
@@ -322,7 +330,7 @@ public static class Updates
             if (s.Id == SelfId) { await InstallSelf(s, work, staged, fromPhone); return; }
 
             // ---- Close the app properly ----
-            var running = RunningFrom(s.Folder);
+            var running = RunningFrom(s.Folder, s.Names);
             bool wasOpen = running.Count > 0;
             bool open = reopen ?? wasOpen;
             if (wasOpen)
@@ -339,7 +347,7 @@ public static class Updates
             // ---- Swap, and open it again ----
             Set(s, "installing", "Putting the new version in place");
             var entry = Config.Apps.FirstOrDefault(a => a.Id == s.Id);
-            var (ok, message) = await RunScript(work, s.Folder, staged, open ? s.Exe : "", open ? entry?.Args ?? "" : "", ResultFile(s.Id), Array.Empty<int>(), waitScript: true);
+            var (ok, message) = await RunScript(work, s.Folder, staged, open ? s.Exe : "", open ? entry?.Args ?? "" : "", ResultFile(s.Id), Array.Empty<int>(), waitScript: true, names: s.Names);
             if (ok) Finish(s, true, $"Updated {s.Name} to {s.Latest}{(open ? " and opened it again" : "")}.");
             else Finish(s, false, message);
             Refresh();
@@ -438,10 +446,10 @@ public static class Updates
         {
             for (int i = 0; i < seconds * 2; i++)
             {
-                if (RunningFrom(s.Folder).Count == 0) return true;
+                if (RunningFrom(s.Folder, s.Names).Count == 0) return true;
                 await Task.Delay(500);
             }
-            return RunningFrom(s.Folder).Count == 0;
+            return RunningFrom(s.Folder, s.Names).Count == 0;
         }
         if (s.QuitArg.Length > 0)
         {
@@ -453,10 +461,10 @@ public static class Updates
             catch (Exception ex) { Log.Warn($"{s.Name} {s.QuitArg} didn't run: {ex.Message}"); }
             if (await Gone(Secs(30))) return true;
         }
-        Windows.AskToClose(RunningFrom(s.Folder).Select(p => p.Pid).ToList());
+        Windows.AskToClose(RunningFrom(s.Folder, s.Names).Select(p => p.Pid).ToList());
         if (await Gone(Secs(20))) return true;
         if (!force) return false;
-        foreach (var p in RunningFrom(s.Folder))
+        foreach (var p in RunningFrom(s.Folder, s.Names))
         {
             try { using var pr = Process.GetProcessById(p.Pid); pr.Kill(entireProcessTree: true); } catch { }
         }
@@ -466,7 +474,7 @@ public static class Updates
 
     /// <summary>Runs the release's apply-update.ps1 (copied out of the new folder, which it moves).</summary>
     static async Task<(bool Ok, string Message)> RunScript(string work, string target, string staged, string start, string startArgs,
-        string result, int[] waitPids, bool waitScript)
+        string result, int[] waitPids, bool waitScript, List<string>? names = null)
     {
         var script = Path.Combine(work, "apply-update.ps1");
         File.Copy(Path.Combine(staged, "apply-update.ps1"), script, overwrite: true);
@@ -478,6 +486,7 @@ public static class Updates
         if (start.Length > 0) { psi.ArgumentList.Add("-Start"); psi.ArgumentList.Add(start); }
         if (startArgs.Length > 0) { psi.ArgumentList.Add("-StartArgs"); psi.ArgumentList.Add(startArgs); }
         if (waitPids.Length > 0) { psi.ArgumentList.Add("-WaitPid"); psi.ArgumentList.Add(string.Join(",", waitPids)); }
+        if (names is { Count: > 0 }) { psi.ArgumentList.Add("-ProcessNames"); psi.ArgumentList.Add(string.Join(",", names)); }
         using var p = Process.Start(psi) ?? throw new Exception("PowerShell couldn't be started");
         if (!waitScript) return (true, "");
         var done = await Task.Run(() => p.WaitForExit(240_000));

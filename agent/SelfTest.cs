@@ -187,11 +187,11 @@ public static class SelfTest
         var badUrl = await http.PostAsync("/open-url", Json(new UrlRequest("file:///C:/Windows/System32/cmd.exe"), J.Default.UrlRequest));
         if (!badUrl.IsSuccessStatusCode) Pass("only web links can be opened on the PC"); else Fail("a non-web link was opened");
 
+        await UpdateTest(http, local);
+
         var forget = await http.DeleteAsync("/devices/me");
         var after = await http.GetAsync("/info");
         if (forget.IsSuccessStatusCode && (int)after.StatusCode == 401) Pass("a phone can forget itself, and its token stops working"); else Fail("forget phone");
-
-        await UpdateTest(http, local);
 
         var log = await local.GetStringAsync("/log?since=0");
         if (log.Length > 50) Pass("the log is readable"); else Fail("log");
