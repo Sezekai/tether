@@ -169,7 +169,9 @@ Future<void> _pcWindow(List<String> args) async {
     ),
     () async {
       if (ws['x'] != null && !selftest) await windowManager.setPosition(Offset((ws['x'] as num).toDouble(), (ws['y'] as num).toDouble()));
-      if (ws['max'] == true && !selftest) await windowManager.maximize();
+      // A window that doesn't fit the screen (a bigger screen before, or the first start on a
+      // small one) opens maximised instead of hanging off the edges.
+      if (!selftest && (ws['max'] == true || windowTooBigForScreen())) await windowManager.maximize();
       await windowManager.show();
       await windowManager.focus();
     },
@@ -214,8 +216,14 @@ class _WindowKeeper with WindowListener {
   void _remember() {
     _save?.cancel();
     _save = Timer(const Duration(milliseconds: 600), () async {
+      final max = await windowManager.isMaximized();
+      if (max || await windowManager.isFullScreen() || await windowManager.isMinimized()) {
+        // Keep the normal size and place for when it's restored; only note that it's maximised.
+        if (max) Store.I.set('window', {...Store.I.get<Map>('window', {}), 'max': true});
+        return;
+      }
       final b = await windowManager.getBounds();
-      Store.I.set('window', {'x': b.left, 'y': b.top, 'w': b.width, 'h': b.height, 'max': await windowManager.isMaximized()});
+      Store.I.set('window', {'x': b.left, 'y': b.top, 'w': b.width, 'h': b.height, 'max': false});
     });
   }
 

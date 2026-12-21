@@ -870,6 +870,59 @@ EdgeInsets measureOffScreen(double dpr) {
   }
 }
 
+/// Called at startup before the window is shown. Checks the window's drawing area against the
+/// work area (the screen minus the taskbar) of the monitor it is on, in real pixels:
+/// - fits: nothing to do;
+/// - fits but partly off the screen: moved fully onto it;
+/// - bigger than the screen: resized to 85% of it (its size when restored) and returns true, so
+///   the caller opens it maximised.
+bool windowTooBigForScreen() {
+  try {
+    final u = DynamicLibrary.open('user32.dll');
+    final findWindow = u.lookupFunction<IntPtr Function(Pointer<Utf16>, Pointer<Utf16>), int Function(Pointer<Utf16>, Pointer<Utf16>)>('FindWindowW');
+    final getWindow = u.lookupFunction<IntPtr Function(IntPtr, Uint32), int Function(int, int)>('GetWindow');
+    final getRect = u.lookupFunction<Int32 Function(IntPtr, Pointer<_Rect>), int Function(int, Pointer<_Rect>)>('GetWindowRect');
+    final fromWindow = u.lookupFunction<IntPtr Function(IntPtr, Uint32), int Function(int, int)>('MonitorFromWindow');
+    final monitorInfo = u.lookupFunction<Int32 Function(IntPtr, Pointer<_MonitorInfo>), int Function(int, Pointer<_MonitorInfo>)>('GetMonitorInfoW');
+    final setPos = u.lookupFunction<Int32 Function(IntPtr, IntPtr, Int32, Int32, Int32, Int32, Uint32), int Function(int, int, int, int, int, int, int)>('SetWindowPos');
+    final cls = 'FLUTTER_RUNNER_WIN32_WINDOW'.toNativeUtf16(), title = 'Tether'.toNativeUtf16();
+    final view = calloc<_Rect>(), outer = calloc<_Rect>();
+    final info = calloc<_MonitorInfo>()..ref.cbSize = sizeOf<_MonitorInfo>();
+    try {
+      final top = findWindow(cls, title);
+      if (top == 0) return false;
+      final child = getWindow(top, 5 /* GW_CHILD */);
+      if (getRect(top, outer) == 0 || getRect(child != 0 ? child : top, view) == 0) return false;
+      if (monitorInfo(fromWindow(top, 2 /* nearest */), info) == 0) return false;
+      final r = view.ref, w = info.ref.rcWork;
+      final ww = w.right - w.left, wh = w.bottom - w.top;
+      if (r.right - r.left > ww || r.bottom - r.top > wh) {
+        // Give it a normal size that fits (85% of the screen, centred) for when it's restored.
+        final nw = (ww * 0.85).round(), nh = (wh * 0.85).round();
+        setPos(top, 0, w.left + (ww - nw) ~/ 2, w.top + (wh - nh) ~/ 2, nw, nh, 0x0004 | 0x0010 /* NOZORDER NOACTIVATE */);
+        return true;
+      }
+      var dx = 0, dy = 0;
+      if (r.left < w.left) dx = w.left - r.left;
+      if (r.right > w.right) dx = w.right - r.right;
+      if (r.top < w.top) dy = w.top - r.top;
+      if (r.bottom > w.bottom) dy = w.bottom - r.bottom;
+      if (dx != 0 || dy != 0) {
+        setPos(top, 0, outer.ref.left + dx, outer.ref.top + dy, 0, 0, 0x0001 | 0x0004 | 0x0010 /* NOSIZE NOZORDER NOACTIVATE */);
+      }
+      return false;
+    } finally {
+      calloc.free(cls);
+      calloc.free(title);
+      calloc.free(view);
+      calloc.free(outer);
+      calloc.free(info);
+    }
+  } catch (_) {
+    return false;
+  }
+}
+
 /// While maximised, pads only what is really off the screen (usually nothing), so the window
 /// buttons sit right in the corner and nothing is cut off.
 class MaximisedInset extends StatefulWidget {

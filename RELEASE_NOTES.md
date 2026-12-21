@@ -1,3 +1,10 @@
+# Tether 1.1.2
+
+- **PC window at startup:** Tether no longer opens at full screen size without being maximised, with its edges cut off. If the window wouldn't fit your screen, it now opens maximised, and restoring it gives a normal-sized window in the middle of the screen. If it fits but hangs off an edge, it's moved back onto the screen.
+- Maximising no longer overwrites the window's normal size, which is what caused it.
+
+---
+
 # Tether 1.1.1
 
 - **PC window, maximised:** the minimise, maximise and close buttons sit right in the top-right corner again, and there's no gap around the edges. Tether now measures whether any of the window is really off the screen (usually none is) instead of padding by a fixed amount.
