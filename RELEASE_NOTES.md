@@ -1,4 +1,4 @@
-# Tether 1.0.5
+# Tether 1.1.1
 
 - **PC window, maximised:** the minimise, maximise and close buttons sit right in the top-right corner again, and there's no gap around the edges. Tether now measures whether any of the window is really off the screen (usually none is) instead of padding by a fixed amount.
 
