@@ -551,25 +551,28 @@ public static class Updates
         Clean(Path.Combine(Path.GetDirectoryName(Paths.AppDir)!, ".update-tether"));
     }
 
-    /// <summary>At start-up: tidies what an update left beside the program folders.</summary>
-    public static void TidyOnStart()
+    /// <summary>
+    /// Two minutes after start-up: tidies what an update left beside the program folder. Not straight away:
+    /// apply-update.ps1 may still need App.old to put the old version back if this one dies early.
+    /// </summary>
+    public static void TidyOnStart() => _ = Task.Run(async () =>
     {
+        await Task.Delay(TimeSpan.FromMinutes(2));
         try
         {
+            TakeSelfResult();
             var parent = Path.GetDirectoryName(Paths.AppDir)!;
             var app = Path.GetFileName(Paths.AppDir);
             foreach (var d in Directory.EnumerateDirectories(parent))
             {
                 var n = Path.GetFileName(d);
+                // Old program files from an update, kept until now in case they were needed.
                 if (n.Equals(app + ".failed", StringComparison.OrdinalIgnoreCase) || n.StartsWith(app + ".old", StringComparison.OrdinalIgnoreCase))
-                {
-                    // Old program files from an update, kept until now in case they were needed.
-                    if (!File.Exists(ResultFile(SelfId))) try { Directory.Delete(d, true); } catch { }
-                }
+                    try { Directory.Delete(d, true); } catch { }
             }
         }
         catch { }
-    }
+    });
 
     static void Clean(string work)
     {
