@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:ffi' hide Size;
 import 'dart:io';
 
+import 'package:ffi/ffi.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
@@ -813,23 +814,64 @@ class OfflineNote extends StatelessWidget {
       );
 }
 
-typedef _MetricsC = Int32 Function(Int32, Uint32);
-typedef _MetricsD = int Function(int, int);
+final class _Rect extends Struct {
+  @Int32()
+  external int left;
+  @Int32()
+  external int top;
+  @Int32()
+  external int right;
+  @Int32()
+  external int bottom;
+}
 
-/// How far a maximised frameless window hangs past the screen on each side, in logical pixels:
-/// Windows' resize border plus its padding, for this DPI. Without this the edges get cut off.
-double maximisedOverhang(double devicePixelRatio) {
+final class _MonitorInfo extends Struct {
+  @Uint32()
+  external int cbSize;
+  external _Rect rcMonitor;
+  external _Rect rcWork;
+  @Uint32()
+  external int dwFlags;
+}
+
+/// How much of the window's drawing area actually sits off the screen on each side, in logical
+/// pixels, measured from Windows: the Flutter view's rectangle against the monitor's work area.
+/// window_manager normally pulls a maximised window back onto the screen itself, so this is
+/// usually zero; padding by a guessed amount instead leaves a gap and moves the window buttons
+/// away from the corner.
+EdgeInsets measureOffScreen(double dpr) {
   try {
-    final metrics = DynamicLibrary.open('user32.dll').lookupFunction<_MetricsC, _MetricsD>('GetSystemMetricsForDpi');
-    final dpi = (devicePixelRatio * 96).round();
-    const smCxSizeFrame = 32, smCxPaddedBorder = 92;
-    return (metrics(smCxSizeFrame, dpi) + metrics(smCxPaddedBorder, dpi)) / devicePixelRatio;
+    final u = DynamicLibrary.open('user32.dll');
+    final findWindow = u.lookupFunction<IntPtr Function(Pointer<Utf16>, Pointer<Utf16>), int Function(Pointer<Utf16>, Pointer<Utf16>)>('FindWindowW');
+    final getWindow = u.lookupFunction<IntPtr Function(IntPtr, Uint32), int Function(int, int)>('GetWindow');
+    final getRect = u.lookupFunction<Int32 Function(IntPtr, Pointer<_Rect>), int Function(int, Pointer<_Rect>)>('GetWindowRect');
+    final fromWindow = u.lookupFunction<IntPtr Function(IntPtr, Uint32), int Function(int, int)>('MonitorFromWindow');
+    final monitorInfo = u.lookupFunction<Int32 Function(IntPtr, Pointer<_MonitorInfo>), int Function(int, Pointer<_MonitorInfo>)>('GetMonitorInfoW');
+    final cls = 'FLUTTER_RUNNER_WIN32_WINDOW'.toNativeUtf16(), title = 'Tether'.toNativeUtf16();
+    final rect = calloc<_Rect>();
+    final info = calloc<_MonitorInfo>()..ref.cbSize = sizeOf<_MonitorInfo>();
+    try {
+      final top = findWindow(cls, title);
+      if (top == 0) return EdgeInsets.zero;
+      final view = getWindow(top, 5 /* GW_CHILD: the Flutter view */);
+      if (getRect(view != 0 ? view : top, rect) == 0) return EdgeInsets.zero;
+      if (monitorInfo(fromWindow(top, 2 /* nearest */), info) == 0) return EdgeInsets.zero;
+      final r = rect.ref, w = info.ref.rcWork;
+      double side(int px) => px > 0 ? px / dpr : 0;
+      return EdgeInsets.fromLTRB(side(w.left - r.left), side(w.top - r.top), side(r.right - w.right), side(r.bottom - w.bottom));
+    } finally {
+      calloc.free(cls);
+      calloc.free(title);
+      calloc.free(rect);
+      calloc.free(info);
+    }
   } catch (_) {
-    return 8;
+    return EdgeInsets.zero;
   }
 }
 
-/// Pads the PC window by the overhang while it's maximised, so nothing sits off screen.
+/// While maximised, pads only what is really off the screen (usually nothing), so the window
+/// buttons sit right in the corner and nothing is cut off.
 class MaximisedInset extends StatefulWidget {
   const MaximisedInset({super.key, required this.child});
   final Widget child;
@@ -838,14 +880,14 @@ class MaximisedInset extends StatefulWidget {
 }
 
 class _MaximisedInsetState extends State<MaximisedInset> with WindowListener {
-  bool maxed = false;
+  EdgeInsets inset = EdgeInsets.zero;
 
   @override
   void initState() {
     super.initState();
     if (!Platform.isWindows) return;
     windowManager.addListener(this);
-    windowManager.isMaximized().then((v) => mounted ? setState(() => maxed = v) : null).catchError((Object _) => null);
+    _measure();
   }
 
   @override
@@ -854,16 +896,27 @@ class _MaximisedInsetState extends State<MaximisedInset> with WindowListener {
     super.dispose();
   }
 
-  @override
-  void onWindowMaximize() => setState(() => maxed = true);
-  @override
-  void onWindowUnmaximize() => setState(() => maxed = false);
-  @override
-  void onWindowRestore() => windowManager.isMaximized().then((v) => mounted ? setState(() => maxed = v) : null);
+  /// Measure once the window has settled into its new size.
+  void _measure() => Future<void>.delayed(const Duration(milliseconds: 150), () async {
+        if (!mounted) return;
+        bool maxed = false;
+        try {
+          maxed = await windowManager.isMaximized();
+        } catch (_) {}
+        if (!mounted) return;
+        final next = maxed && !Nav.I.fullScreen ? measureOffScreen(MediaQuery.devicePixelRatioOf(context)) : EdgeInsets.zero;
+        if (next != inset) setState(() => inset = next);
+      });
 
   @override
-  Widget build(BuildContext context) {
-    final inset = maxed && !Nav.I.fullScreen ? maximisedOverhang(MediaQuery.devicePixelRatioOf(context)) : 0.0;
-    return ColoredBox(color: t.ground, child: Padding(padding: EdgeInsets.all(inset), child: widget.child));
-  }
+  void onWindowMaximize() => _measure();
+  @override
+  void onWindowUnmaximize() => _measure();
+  @override
+  void onWindowRestore() => _measure();
+  @override
+  void onWindowResized() => _measure();
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(color: t.ground, child: Padding(padding: inset, child: widget.child));
 }

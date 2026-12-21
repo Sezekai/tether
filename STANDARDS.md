@@ -191,7 +191,8 @@ Opening the app again brings the running window forward instead of starting a se
 A maximised window shows all of itself: nothing is cut off at the top, sides or bottom. This goes wrong in every frameless window at first, so check it before the first release.
 
 - **Why:** a maximised window without the normal Windows frame still hangs past the screen by the width of the hidden resize border (about 8 px at 100% scaling), so its edges are cut off.
-- **Flutter (window_manager with a hidden title bar):** while maximised (not full screen), pad the whole window on every side by `GetSystemMetricsForDpi(SM_CXSIZEFRAME) + GetSystemMetricsForDpi(SM_CXPADDEDBORDER)` for the window's DPI, divided by the device pixel ratio. Listen for maximise and restore to switch it on and off. Tether's `MaximisedInset` does this.
+- **Flutter (window_manager with a hidden title bar):** window_manager (0.5+) already pulls a maximised window's edges back onto the screen, so don't add a fixed padding on top: that leaves a gap and moves the window buttons away from the corner. Instead **measure**: while maximised, compare the Flutter view's rectangle (`GetWindowRect` of the window's child) with the monitor's work area (`GetMonitorInfo`) and pad only what is really off screen (usually nothing). Tether's `MaximisedInset` does this.
+- **The window buttons stay in the corner:** maximised, minimise/maximise/close sit flush against the top-right of the screen, so flinging the mouse to the corner hits Close.
 - **PySide6:** inset by the resize border in `WM_NCCALCSIZE` when maximised (DESIGN.md, title strip).
 - **Electron and WPF:** their own frame handling already does this; check it anyway.
 
