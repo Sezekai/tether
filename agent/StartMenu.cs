@@ -33,6 +33,10 @@ public static class StartMenu
                     items.Add(new StartMenuItem(name, lnk, target));
                 }
             }
+            // Microsoft Store apps (Claude, for one) have no shortcut file.
+            var names = new HashSet<string>(items.Select(i => i.Name), StringComparer.OrdinalIgnoreCase);
+            foreach (var pk in await Task.Run(Versioned.PackagedApps))
+                if (names.Add(pk.Name)) items.Add(pk);
             _cache = items.OrderBy(i => i.Name, StringComparer.OrdinalIgnoreCase).ToList();
             _cachedAt = Environment.TickCount64;
             return _cache;
@@ -45,4 +49,15 @@ public static class StartMenu
         var items = await List();
         return items.Any(i => i.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
     }
+
+    /// <summary>The Start menu entry for a path (a shortcut or a Microsoft Store app ID), if there is one.</summary>
+    public static async Task<StartMenuItem?> Find(string path) =>
+        (await List()).FirstOrDefault(i => i.Path.Equals(path, StringComparison.OrdinalIgnoreCase));
+
+    /// <summary>The Microsoft Store app whose program is this one (any version), if any.</summary>
+    public static async Task<StartMenuItem?> PackagedFor(string exe) =>
+        (await List()).FirstOrDefault(i => i.Path.StartsWith("shell:", StringComparison.OrdinalIgnoreCase) && Versioned.Same(i.Target, exe));
+
+    /// <summary>Forget the list, so the next look reads the Start menu again (after an app was installed).</summary>
+    public static void Forget() => _cache = null;
 }

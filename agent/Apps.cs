@@ -64,10 +64,77 @@ public static class Apps
         return s;
     }
 
+    /// <summary>A Microsoft Store app, opened by its app ID (shell:AppsFolder\…) rather than a file.</summary>
+    public static bool IsPackaged(AppEntry a) => a.Path.StartsWith("shell:AppsFolder\\", StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>Whether the app's program is where Tether expects it.</summary>
+    public static bool PathOk(AppEntry a) => IsPackaged(a) ? a.Exe.Length == 0 || File.Exists(a.Exe) : File.Exists(a.Path);
+
+    static readonly Dictionary<string, long> HealTried = new();
+
+    /// <summary>
+    /// When an app's program has gone, looks for it in a newer version's folder (Claude moves on every
+    /// update) and follows it there. Tries each app at most once a minute.
+    /// </summary>
+    static void HealMissing(List<AppEntry> apps, bool now = false)
+    {
+        foreach (var app in apps)
+        {
+            bool exeMissing = app.Exe.Length > 0 && !File.Exists(app.Exe);
+            if (PathOk(app) && !exeMissing) continue;
+            lock (Gate)
+            {
+                if (!now && HealTried.TryGetValue(app.Id, out var at) && Now - at < 60000) continue;
+                HealTried[app.Id] = Now;
+            }
+            if (Heal(app)) lock (Gate) HealTried.Remove(app.Id);
+        }
+    }
+
+    static bool Heal(AppEntry app)
+    {
+        string oldPath = app.Path, oldExe = app.Exe;
+        if (IsPackaged(app))
+        {
+            var exe = Versioned.Heal(app.Exe) ?? StartMenuNow(() => StartMenu.Find(app.Path))?.Target;
+            if (exe == null || !File.Exists(exe)) return false;
+            app.Exe = exe;
+        }
+        else
+        {
+            if (!File.Exists(app.Path))
+            {
+                var moved = Versioned.Heal(app.Path);
+                if (moved == null) return false;
+                bool wasExe = app.Exe.Equals(app.Path, StringComparison.OrdinalIgnoreCase) || app.Exe.Length == 0;
+                // A Microsoft Store app opens properly only by its app ID, not by running its file.
+                var pk = moved.Contains("\\WindowsApps\\", StringComparison.OrdinalIgnoreCase) ? StartMenuNow(() => StartMenu.PackagedFor(moved)) : null;
+                app.Path = pk?.Path ?? moved;
+                if (wasExe) app.Exe = moved;
+            }
+            if (app.Exe.Length > 0 && !File.Exists(app.Exe))
+            {
+                var exe = Versioned.Heal(app.Exe);
+                if (exe != null) app.Exe = exe;
+            }
+        }
+        if (app.Path == oldPath && app.Exe == oldExe) return false;
+        lock (Gate) Icons.Remove(app.Id);
+        Config.SaveApps();
+        Log.Info($"{app.Name} was updated and moved to a new folder; Tether now opens it from {(IsPackaged(app) ? app.Exe : app.Path)}.");
+        return PathOk(app);
+    }
+
+    static StartMenuItem? StartMenuNow(Func<Task<StartMenuItem?>> f)
+    {
+        try { return f().GetAwaiter().GetResult(); } catch { return null; }
+    }
+
     static void Tick()
     {
         var apps = Config.Apps.ToList();
         if (apps.Count == 0) return;
+        HealMissing(apps);
         var procs = Procs.Snapshot();
         bool needConns = apps.Any(a => a.KeepAwake == "connected" || a.AutoCloseMinutes > 0 || a.Readiness == "port");
         var conns = needConns ? Native.RemoteConnectionsByPid() : new Dictionary<int, int>();
@@ -78,7 +145,9 @@ public static class Apps
             {
                 var s = LiveFor(app.Id);
                 var exe = string.IsNullOrEmpty(app.Exe) ? null : app.Exe;
-                var pids = exe == null ? new List<int>() : procs.Where(p => p.Path != null && p.Path.Equals(exe, StringComparison.OrdinalIgnoreCase)).Select(p => p.Pid).ToList();
+                // Same program in any version's folder counts (Claude moves on every update).
+                var exeName = exe == null ? "" : Path.GetFileName(exe);
+                var pids = exe == null ? new List<int>() : procs.Where(p => p.Path != null && Path.GetFileName(p.Path).Equals(exeName, StringComparison.OrdinalIgnoreCase) && Versioned.Same(p.Path, exe)).Select(p => p.Pid).ToList();
                 bool wasRunning = s.Pids.Count > 0;
                 s.Pids = pids;
                 s.RamMb = procs.Where(p => pids.Contains(p.Pid)).Sum(p => p.WorkingSet) / 1048576.0;
@@ -223,7 +292,7 @@ public static class Apps
                 else if (s.LaunchDoneAt > 0 && Now - s.LaunchDoneAt < 15000)
                     launch = new LaunchDto(0, 0, s.LaunchFailed ? "Failed" : "Ready", s.LaunchFailed ? 0 : 100, s.LaunchMessage, s.LaunchFailed);
                 double idle = s.IdleSince is long i ? (Now - i) / 60000.0 : 0;
-                bool exeFound = app.Path.Length > 0 && File.Exists(app.Path);
+                bool exeFound = PathOk(app);
                 return new AppDto(app.Id, app.Name, app.Path, app.Args, app.Exe, app.Readiness, app.Port, app.KeepAwake,
                     app.AutoCloseMinutes, app.Order, state, s.Pids, Math.Round(s.Cpu, 1), Math.Round(s.RamMb, 1), s.OpenedByTether,
                     s.Connections, Math.Round(idle, 1), launch, s.CloseMessage, exeFound);
@@ -237,6 +306,7 @@ public static class Apps
     {
         var app = Config.Apps.FirstOrDefault(a => a.Id == id);
         if (app == null) return (false, "That app isn't in the list any more.");
+        if (!PathOk(app)) HealMissing(new List<AppEntry> { app }, now: true);
         lock (Gate)
         {
             var s = LiveFor(id);
@@ -246,15 +316,18 @@ public static class Apps
                 return (true, $"{app.Name} is already open.");
             }
             if (s.LaunchStart != null) return (true, $"{app.Name} is already opening.");
-            if (!File.Exists(app.Path)) return (false, $"{app.Name}'s program wasn't found at {app.Path}. Has it moved?");
+            if (!PathOk(app))
+                return (false, $"{app.Name}'s program wasn't found at {(IsPackaged(app) ? app.Exe : app.Path)}, and Tether couldn't find a newer copy. If it has moved, Apps → Found on this PC may have it.");
             try
             {
-                var psi = new ProcessStartInfo(app.Path)
-                {
-                    UseShellExecute = true,
-                    Arguments = app.Args,
-                    WorkingDirectory = Path.GetDirectoryName(app.Path) ?? "",
-                };
+                var psi = IsPackaged(app)
+                    ? new ProcessStartInfo("explorer.exe", "\"" + app.Path + "\"") { UseShellExecute = false }
+                    : new ProcessStartInfo(app.Path)
+                    {
+                        UseShellExecute = true,
+                        Arguments = app.Args,
+                        WorkingDirectory = Path.GetDirectoryName(app.Path) ?? "",
+                    };
                 Process.Start(psi)?.Dispose();
                 s.LaunchStart = Now;
                 s.Step = "Starting";
@@ -317,20 +390,31 @@ public static class Apps
     {
         var path = (d.Path ?? "").Trim().Trim('"');
         if (string.IsNullOrWhiteSpace(d.Name)) return (false, "Give the app a name.", null);
-        if (!File.Exists(path)) return (false, $"Nothing was found at {path}.", null);
-        var ext = Path.GetExtension(path).ToLowerInvariant();
-        if (ext is not (".exe" or ".lnk")) return (false, "Choose a program (.exe) or a shortcut (.lnk).", null);
+        bool packaged = path.StartsWith("shell:AppsFolder\\", StringComparison.OrdinalIgnoreCase);
+        StartMenuItem? store = packaged ? await StartMenu.Find(path) : null;
+        if (packaged && store == null) return (false, "That Microsoft Store app wasn't found in the Start menu.", null);
+        if (!packaged && !File.Exists(path)) return (false, $"Nothing was found at {path}.", null);
+        var ext = packaged ? "" : Path.GetExtension(path).ToLowerInvariant();
+        if (!packaged && ext is not (".exe" or ".lnk")) return (false, "Choose a program (.exe) or a shortcut (.lnk).", null);
 
         AppEntry? existing = d.Id == null ? null : Config.Apps.FirstOrDefault(a => a.Id == d.Id);
         bool pathChanged = existing == null || !existing.Path.Equals(path, StringComparison.OrdinalIgnoreCase);
-        if (!local && pathChanged && !await StartMenu.IsListed(path))
-            return (false, "From the phone you can add programs from the PC's Start menu. To add any other program, use the Tether window on the PC.", null);
+        if (!local && pathChanged && !await StartMenu.IsListed(path) && !Discover.IsFound(path))
+            return (false, "From the phone you can add programs from the PC's Start menu or ones Tether found. To add any other program, use the Tether window on the PC.", null);
 
         string exe = (d.Exe ?? "").Trim();
         string args = d.Args ?? "";
         if (pathChanged || exe == "")
         {
-            if (ext == ".exe") exe = path;
+            if (packaged) exe = store!.Target;
+            else if (ext == ".exe")
+            {
+                exe = path;
+                // A Microsoft Store app's file (WindowsApps\…) moves on every update and opens properly
+                // only by its app ID, so keep the app ID instead.
+                if (path.Contains("\\WindowsApps\\", StringComparison.OrdinalIgnoreCase) && await StartMenu.PackagedFor(path) is { } pk)
+                    path = pk.Path;
+            }
             else
             {
                 // A shortcut keeps its own arguments; we only need the program it runs, to see when it's open.
@@ -348,7 +432,7 @@ public static class Apps
         app.KeepAwake = d.KeepAwake is "running" or "never" ? d.KeepAwake : "connected";
         app.AutoCloseMinutes = Math.Clamp(d.AutoCloseMinutes, 0, 1440);
         if (existing == null) Config.Apps.Add(app);
-        if (pathChanged) lock (Gate) Icons.Remove(app.Id);
+        if (pathChanged) lock (Gate) { Icons.Remove(app.Id); HealTried.Remove(app.Id); }
         Config.SaveApps();
         Log.Info(existing == null ? $"Added {app.Name} to your apps." : $"Changed {app.Name}'s settings.");
         Poke();

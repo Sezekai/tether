@@ -1,3 +1,19 @@
+# Tether 1.2.0
+
+**Found on this PC**
+- Tether looks for your apps by itself: when Tether starts, every 30 minutes, and when you press **Look for my apps** (in Add an app) or the refresh button on the card.
+- New apps that aren't in your list yet (like Orbit) appear in a **Found on this PC** card on Apps and Home, on the phone and the PC. **Add** adds one; **Not now** stops suggesting it.
+- If an app in your list has moved to another folder, the card says so and **Use new place** points it there, keeping its settings.
+- Where it looks: the folder Tether is in (beside your other apps), the folders your listed apps are in, and, in the PC window, any folders you add under **Where to look…**. It finds apps by their `app-info.json` (every app built to the updates kit has one), or by the usual `<App>\App\<App>.exe` layout, and it finds Claude.
+- Nothing is added or changed until you choose.
+
+**Claude, and other apps that change folder when they update**
+- Claude from the Microsoft Store lives in a folder named after its version, so every Claude update moved it and Tether said "The program isn't at its saved place any more". Tether now follows it to the new folder by itself, and recognises it as open whichever version is running.
+- Microsoft Store apps (Claude included) are now in the **Add an app** Start menu list, on the phone too. Tether opens them the way the Start menu does, which keeps working after updates.
+- Apps whose installer keeps each version in its own folder (`app-1.2.3`) are followed to the newest one the same way.
+
+---
+
 # Tether 1.1.2
 
 - **PC window at startup:** Tether no longer opens at full screen size without being maximised, with its edges cut off. If the window wouldn't fit your screen, it now opens maximised, and restoring it gives a normal-sized window in the middle of the screen. If it fits but hangs off an edge, it's moved back onto the screen.

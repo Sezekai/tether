@@ -41,6 +41,7 @@ public static class SelfTest
         Tray.Start();
         Server.Start(port);
         Apps.Start();
+        Discover.Start();
         Awake.Start();
         Monitor.Start();
         Pass($"started (version {Program.Version}, port {port})");
@@ -187,6 +188,7 @@ public static class SelfTest
         var badUrl = await http.PostAsync("/open-url", Json(new UrlRequest("file:///C:/Windows/System32/cmd.exe"), J.Default.UrlRequest));
         if (!badUrl.IsSuccessStatusCode) Pass("only web links can be opened on the PC"); else Fail("a non-web link was opened");
 
+        await FindTest(http, local);
         await UpdateTest(http, local);
 
         var forget = await http.DeleteAsync("/devices/me");
@@ -203,6 +205,80 @@ public static class SelfTest
     /// and a stand-in for GitHub offering 1.1.0. While the app runs and can't be asked to close, the
     /// update must stop without changing anything; Force update must then put 1.1.0 in place.
     /// </summary>
+    /// <summary>Following an app whose folder carries its version (Claude), and finding new and moved apps.</summary>
+    static async Task FindTest(HttpClient http, HttpClient local)
+    {
+        if (Versioned.Same(@"C:\Program Files\WindowsApps\Claude_1.0.1.0_x64__pzs8sxrjxfjjc\app\claude.exe", @"C:\Program Files\WindowsApps\Claude_1.3.12.0_x64__pzs8sxrjxfjjc\app\claude.exe")
+            && Versioned.Same(@"C:\Users\x\AppData\Local\AnthropicClaude\app-0.9.3\claude.exe", @"C:\Users\x\AppData\Local\AnthropicClaude\app-0.14.10\claude.exe")
+            && !Versioned.Same(@"E:\Pictures\Docket\App\Docket.exe", @"E:\Pictures\Orbit\App\Orbit.exe"))
+            Pass("a program in a version-numbered folder counts as the same app after an update");
+        else Fail("comparing programs across version folders");
+
+        var tmp = Path.Combine(Path.GetTempPath(), "tether-find-" + Guid.NewGuid().ToString("N")[..6]);
+        try
+        {
+            var vend = Path.Combine(tmp, "Vendor");
+            Directory.CreateDirectory(Path.Combine(vend, "app-2.10.0"));
+            Directory.CreateDirectory(Path.Combine(vend, "app-2.9.1"));
+            File.WriteAllText(Path.Combine(vend, "app-2.10.0", "vend.exe"), "x");
+            File.WriteAllText(Path.Combine(vend, "app-2.9.1", "vend.exe"), "x");
+            var healed = Versioned.Heal(Path.Combine(vend, "app-1.0.0", "vend.exe"));
+            if (healed != null && healed.Contains("app-2.10.0")) Pass("an app that moved to a newer version's folder is followed to the newest one");
+            else Fail($"following a moved app: got {healed ?? "nothing"}");
+
+            // A new app with app-info.json, as every app built to the updates kit has.
+            var apps = Path.Combine(tmp, "Apps");
+            var orbit = Path.Combine(apps, "Orbit", "App");
+            Directory.CreateDirectory(orbit);
+            File.Copy(Path.Combine(Environment.SystemDirectory, "PING.EXE"), Path.Combine(orbit, "OrbitTest.exe"));
+            File.WriteAllText(Path.Combine(orbit, "app-info.json"), "{\"schema\":1,\"id\":\"orbittest\",\"name\":\"Orbit Test\",\"version\":\"1.0.0\",\"repo\":\"Sezekai/orbit-test\",\"exe\":\"OrbitTest.exe\"}");
+            var folders = await local.PostAsync("/apps/found/folders", Json(new PathsRequest(new List<string> { apps }), J.Default.PathsRequest));
+            if (!folders.IsSuccessStatusCode) { Fail("adding a folder to look in"); return; }
+
+            async Task<FoundAppDto?> WaitFor(Func<FoundAppDto, bool> match)
+            {
+                await http.PostAsync("/apps/found/scan", null);
+                var until = DateTime.UtcNow.AddSeconds(45);
+                while (DateTime.UtcNow < until)
+                {
+                    await Task.Delay(1000);
+                    var f = JsonSerializer.Deserialize(await http.GetStringAsync("/apps/found"), J.Default.FoundDto)!;
+                    if (!f.Scanning && f.Items.FirstOrDefault(match) is { } hit) return hit;
+                }
+                return null;
+            }
+
+            var found = await WaitFor(f => f.Name == "Orbit Test" && f.Kind == "new");
+            if (found == null) { Fail("a new app in a folder Tether looks in wasn't found"); return; }
+            Pass($"found a new app (Orbit Test {found.Version}) by its app-info.json");
+            var use = await http.PostAsync("/apps/found/use", Json(new KeyRequest(found.Key), J.Default.KeyRequest));
+            var list = JsonSerializer.Deserialize(await http.GetStringAsync("/apps"), J.Default.ListAppDto)!;
+            var added = list.FirstOrDefault(a => a.Name == "Orbit Test");
+            if (use.IsSuccessStatusCode && added != null && added.ExeFound) Pass("the phone added the found app to the list");
+            else { Fail("adding a found app from the phone"); return; }
+
+            // It moves: the old place is gone, Tether finds the new one and offers it.
+            Directory.Move(Path.Combine(apps, "Orbit"), Path.Combine(apps, "Orbit Moved"));
+            var moved = await WaitFor(f => f.Kind == "moved" && f.AppId == added.Id);
+            if (moved == null) Fail("a listed app that moved wasn't found at its new place");
+            else
+            {
+                await http.PostAsync("/apps/found/use", Json(new KeyRequest(moved.Key), J.Default.KeyRequest));
+                list = JsonSerializer.Deserialize(await http.GetStringAsync("/apps"), J.Default.ListAppDto)!;
+                var after = list.FirstOrDefault(a => a.Id == added.Id);
+                if (after != null && after.ExeFound && after.Path.Contains("Orbit Moved")) Pass("a moved app was pointed at its new place, keeping its settings");
+                else Fail("pointing a moved app at its new place");
+            }
+            await http.DeleteAsync($"/apps/{added.Id}");
+        }
+        catch (Exception ex) { Fail($"finding apps crashed: {ex.Message}"); }
+        finally
+        {
+            await local.PostAsync("/apps/found/folders", Json(new PathsRequest(new List<string>()), J.Default.PathsRequest));
+            try { Directory.Delete(tmp, true); } catch { }
+        }
+    }
+
     static async Task UpdateTest(HttpClient http, HttpClient local)
     {
         var script = Path.Combine(Paths.AppDir, "apply-update.ps1");

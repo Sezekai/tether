@@ -211,6 +211,31 @@ public static class Server
         });
         Get("/startmenu", async (HttpContext c) => await Json(c, await StartMenu.List(), J.Default.ListStartMenuItem));
 
+        // ---------- Apps found on the PC (new ones, and new places for moved ones) ----------
+        Get("/apps/found", (HttpContext c) => Json(c, Discover.Get(), J.Default.FoundDto));
+        Post("/apps/found/scan", (HttpContext c) => { StartMenu.Forget(); Discover.Poke(); return Ok(c, (true, "Looking for your apps…")); });
+        Post("/apps/found/use", async (HttpContext c) =>
+        {
+            var d = await Body(c, J.Default.KeyRequest);
+            if (d == null) { await Fail(c, 400, "Nothing was chosen."); return; }
+            await Ok(c, await Discover.Use(d.Key));
+        });
+        Post("/apps/found/dismiss", async (HttpContext c) =>
+        {
+            var d = await Body(c, J.Default.KeyRequest);
+            if (d != null) Discover.Dismiss(d.Key);
+            await Ok(c, (true, "Hidden. It won't be suggested again."));
+        });
+        Post("/apps/found/folders", async (HttpContext c) =>
+        {
+            var d = await Body(c, J.Default.PathsRequest);
+            if (d == null) { await Fail(c, 400, "No folders were sent."); return; }
+            var bad = d.Paths.FirstOrDefault(p => !Directory.Exists(p));
+            if (bad != null) { await Fail(c, 400, $"{bad} wasn't found."); return; }
+            Discover.SetFolders(d.Paths);
+            await Ok(c, (true, "Saved. Looking there now…"));
+        });
+
         // ---------- Updates (the apps in the list, and Tether itself as "tether") ----------
         Get("/updates", (HttpContext c) => Json(c, Updates.List(), J.Default.ListUpdateDto));
         Post("/updates/check", async (HttpContext c) => await Ok(c, await Updates.CheckNow()));

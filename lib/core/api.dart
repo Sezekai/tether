@@ -37,6 +37,11 @@ abstract class Api {
   Future<Result> removeApp(String id);
   Future<void> reorderApps(List<String> ids);
   Future<List<StartMenuItem>> startMenu();
+  Future<FoundList> found();
+  Future<Result> lookForApps();
+  Future<Result> useFound(String key);
+  Future<Result> dismissFound(String key);
+  Future<Result> setAppFolders(List<String> folders);
 
   /// Updates for the apps in the list and Tether itself ("tether").
   Future<List<UpdateInfo>> updates();
@@ -197,6 +202,16 @@ class HttpApi extends Api {
       ((await _json('GET', '/startmenu', timeout: const Duration(seconds: 60))) as List)
           .map((e) => StartMenuItem.fromJson(e as Map))
           .toList();
+  @override
+  Future<FoundList> found() async => FoundList.fromJson(await _json('GET', '/apps/found') as Map);
+  @override
+  Future<Result> lookForApps() => _result('POST', '/apps/found/scan');
+  @override
+  Future<Result> useFound(String key) => _result('POST', '/apps/found/use', {'key': key});
+  @override
+  Future<Result> dismissFound(String key) => _result('POST', '/apps/found/dismiss', {'key': key});
+  @override
+  Future<Result> setAppFolders(List<String> folders) => _result('POST', '/apps/found/folders', {'paths': folders});
 
   @override
   Future<SystemInfo> system() async => SystemInfo.fromJson(await _json('GET', '/system') as Map);

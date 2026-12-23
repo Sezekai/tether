@@ -19,6 +19,8 @@ class AppsFeed extends ChangeNotifier {
   AppsFeed._();
   static final AppsFeed I = AppsFeed._();
   List<AppInfo>? apps;
+  /// Apps Tether found on the PC (new, or new places for moved ones). Null if the PC's Tether is too old.
+  FoundList? found;
   String error = '';
   Timer? _timer;
   int _users = 0;
@@ -47,6 +49,11 @@ class AppsFeed extends ChangeNotifier {
       error = '';
     } on ApiError catch (e) {
       error = e.message;
+    }
+    try {
+      found = await api.found();
+    } catch (_) {
+      found = null; // the PC's Tether is older than 1.2
     }
     notifyListeners();
   }
@@ -112,6 +119,7 @@ class _AppsPageState extends State<AppsPage> with _Feed {
             onRefresh: AppsFeed.I.refresh,
             trailing: [Btn('Add', icon: Icons.add_rounded, kind: BtnKind.tinted, colour: Section.apps.colour, onTap: () => showAddApp(context))],
             children: [
+              if (AppsFeed.I.found case final f? when f.items.isNotEmpty) ...[FoundCard(found: f), const SizedBox(height: 16)],
               if (apps == null)
                 const Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator()))
               else if (apps.isEmpty)
@@ -158,10 +166,12 @@ class _QuickAppsState extends State<QuickApps> with _Feed {
             return Card2(child: Row2('No apps yet', sub: 'Add the programs you want to open from your phone.', icon: Icons.apps_rounded,
                 trailing: Btn('Add', small: true, kind: BtnKind.primary, onTap: () => showAddApp(context))));
           }
+          final found = AppsFeed.I.found;
           return LayoutBuilder(builder: (_, c) {
             final cols = ((c.maxWidth + 12) / 312).floor().clamp(1, 5);
             final w = (c.maxWidth - 12 * (cols - 1)) / cols;
             return Wrap(spacing: 12, runSpacing: 12, children: [
+              if (found != null && found.items.isNotEmpty) SizedBox(width: c.maxWidth, child: FoundCard(found: found)),
               // Open apps first.
               for (final a in [...apps.where((a) => a.isOpen || a.busy), ...apps.where((a) => !(a.isOpen || a.busy))].take(6))
                 SizedBox(width: w, child: AppTile(app: a, colour: appColour(a, apps), compact: true)),
@@ -262,7 +272,11 @@ class AppTile extends StatelessWidget {
           ],
         if (!app.exeFound) ...[
           const SizedBox(height: 8),
-          Text('The program isn\'t at its saved place any more.', style: t.small.copyWith(color: t.warn)),
+          Text(
+              AppsFeed.I.found?.items.any((f) => f.moved && f.appId == app.id) ?? false
+                  ? 'The program isn\'t at its saved place any more. Tether found it somewhere else: see Found on this PC.'
+                  : 'The program isn\'t at its saved place any more, and Tether hasn\'t found it anywhere else. Look again, or open its settings to choose where it is now.',
+              style: t.small.copyWith(color: t.warn)),
         ],
       ]),
     );
@@ -458,6 +472,127 @@ class _AppSheetState extends State<_AppSheet> with _Feed {
 
 // ---------- Adding an app ----------
 
+/// "Found on this PC": your apps that aren't in the list yet (a new one like Orbit), and new places for
+/// listed apps whose program has gone. Nothing is added until you choose.
+class FoundCard extends StatefulWidget {
+  const FoundCard({super.key, required this.found});
+  final FoundList found;
+  @override
+  State<FoundCard> createState() => _FoundCardState();
+}
+
+class _FoundCardState extends State<FoundCard> {
+  String? busy;
+
+  Future<void> _do(String key, Future<Result> Function() call) async {
+    setState(() => busy = key);
+    try {
+      final r = await call();
+      Toasts.I.result(r.ok, r.message);
+      await AppsFeed.I.refresh();
+    } on ApiError catch (e) {
+      Toasts.I.result(false, e.message);
+    } finally {
+      if (mounted) setState(() => busy = null);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final f = widget.found;
+    final api = Conn.I.api!;
+    return Card2(
+      tint: Section.apps.colour,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        Row(children: [
+          Bubble(Icons.travel_explore_rounded, Section.apps.colour),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Found on this PC', style: t.label.copyWith(fontSize: t.textSize + 1)),
+              const SizedBox(height: 2),
+              Text('Your apps that aren\'t in Tether yet, or have moved. Nothing is added until you choose.', style: t.small),
+            ]),
+          ),
+          const SizedBox(width: 8),
+          IconBtn(Icons.refresh_rounded, tooltip: f.scanning ? 'Looking…' : 'Look again', onTap: f.scanning ? null : () => _do('scan', api.lookForApps)),
+        ]),
+        const SizedBox(height: 10),
+        for (final a in f.items)
+          Row2(
+            a.moved ? '${a.appName} has moved' : a.name,
+            sub: a.moved
+                ? 'New place: ${a.folder}'
+                : [if (a.version.isNotEmpty) 'Version ${a.version}', a.folder].join(' · '),
+            icon: a.moved ? Icons.drive_file_move_rounded : Icons.fiber_new_rounded,
+            colour: Section.apps.colour,
+            trailing: Wrap(spacing: 8, runSpacing: 6, children: [
+              Btn(a.moved ? 'Use new place' : 'Add', small: true, kind: BtnKind.tinted, colour: Section.apps.colour, busy: busy == a.key, onTap: () => _do(a.key, () => api.useFound(a.key))),
+              Btn('Not now', small: true, kind: BtnKind.ghost, onTap: busy != null ? null : () => _do('x${a.key}', () => api.dismissFound(a.key))),
+            ]),
+          ),
+      ]),
+    );
+  }
+}
+
+/// PC window: the folders Tether looks in for your apps, besides the one it sits in.
+class _WhereToLook extends StatefulWidget {
+  const _WhereToLook({required this.folders});
+  final List<String> folders;
+  @override
+  State<_WhereToLook> createState() => _WhereToLookState();
+}
+
+class _WhereToLookState extends State<_WhereToLook> {
+  late List<String> folders = [...widget.folders];
+
+  Future<void> _save() async {
+    try {
+      final r = await Conn.I.api!.setAppFolders(folders);
+      Toasts.I.result(r.ok, r.message);
+      await AppsFeed.I.refresh();
+    } on ApiError catch (e) {
+      Toasts.I.result(false, e.message);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(20, 14, 20, 20),
+        child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            Bubble(Icons.travel_explore_rounded, Section.apps.colour),
+            const SizedBox(width: 12),
+            Expanded(child: Text('Where to look for your apps', style: t.heading)),
+          ]),
+          const SizedBox(height: 6),
+          Text(
+              'Tether always looks in the folder it sits in and the folders your apps sit in, for apps in a folder of their own (Orbit\\App\\Orbit.exe). '
+              'Add any other folders that hold your apps.',
+              style: t.small),
+          const SizedBox(height: 12),
+          for (final f in folders)
+            Row2(f, icon: Icons.folder_rounded, trailing: IconBtn(Icons.close_rounded, tooltip: 'Don\'t look here', onTap: () {
+              setState(() => folders.remove(f));
+              _save();
+            })),
+          if (folders.isEmpty) Text('No extra folders.', style: t.small),
+          const SizedBox(height: 12),
+          Align(
+            alignment: Alignment.centerLeft,
+            child: Btn('Add a folder…', icon: Icons.create_new_folder_rounded, onTap: () async {
+              // ignore: deprecated_member_use
+              final dir = await FilePicker.getDirectoryPath(dialogTitle: 'A folder that holds your apps');
+              if (dir == null || folders.contains(dir)) return;
+              setState(() => folders.add(dir));
+              await _save();
+            }),
+          ),
+        ]),
+      );
+}
+
 Future<void> showAddApp(BuildContext context) => sheet(context, (_) => const _AddApp(), wide: true);
 
 class _AddApp extends StatefulWidget {
@@ -535,6 +670,33 @@ class _AddAppState extends State<_AddApp> {
         Text(Conn.I.isPcWindow ? 'Pick from the Start menu, or choose any program file.' : 'Pick a program from the PC\'s Start menu. (Any other program can be added in the Tether window on the PC.)',
             style: t.small),
         const SizedBox(height: 12),
+        ListenableBuilder(
+          listenable: AppsFeed.I,
+          builder: (context, _) {
+            final f = AppsFeed.I.found;
+            if (f == null) return const SizedBox.shrink();
+            return Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                if (f.items.isNotEmpty) FoundCard(found: f),
+                Wrap(spacing: 8, runSpacing: 6, crossAxisAlignment: WrapCrossAlignment.center, children: [
+                  Btn(f.scanning ? 'Looking for your apps…' : 'Look for my apps', small: true, icon: Icons.travel_explore_rounded, busy: f.scanning, onTap: f.scanning
+                      ? null
+                      : () async {
+                          try {
+                            await Conn.I.api!.lookForApps();
+                          } on ApiError catch (e) {
+                            Toasts.I.result(false, e.message);
+                          }
+                          await AppsFeed.I.refresh();
+                        }),
+                  if (Conn.I.isPcWindow) Btn('Where to look…', small: true, kind: BtnKind.ghost, onTap: () => sheet(context, (_) => _WhereToLook(folders: f.folders), wide: true)),
+                  if (f.items.isEmpty && !f.scanning) Text('No new apps found.', style: t.small),
+                ]),
+              ]),
+            );
+          },
+        ),
         Field(icon: Icons.search_rounded, hint: 'Search the Start menu', onChanged: (v) => setState(() => query = v), autofocus: PageFrame.wide(context)),
         const SizedBox(height: 10),
         Flexible(
@@ -556,7 +718,7 @@ class _AddAppState extends State<_AddApp> {
                   itemBuilder: (_, i) {
                     final it = shown[i];
                     return Row2(it.name,
-                        sub: it.target.isEmpty ? 'Shortcut' : it.target,
+                        sub: it.path.startsWith('shell:') ? 'Microsoft Store app · ${it.target}' : it.target.isEmpty ? 'Shortcut' : it.target,
                         icon: Icons.apps_rounded,
                         trailing: Btn('Add', small: true, kind: BtnKind.tinted, colour: Section.apps.colour, busy: adding == it.path, onTap: () => _add(it.name, it.path)));
                   },

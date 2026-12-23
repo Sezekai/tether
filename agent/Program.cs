@@ -47,6 +47,7 @@ public static class Program
         }
         Discovery.Start();
         Apps.Start();
+        Discover.Start();
         Awake.Start();
         Monitor.Start();
         Startup.Sync();

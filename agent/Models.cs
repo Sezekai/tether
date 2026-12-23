@@ -16,6 +16,10 @@ public sealed class Settings
     /// <summary>Folders always hidden from the phone (Windows, program folders…).</summary>
     public List<string> HiddenFolders { get; set; } = new();
     public bool FirstRunDone { get; set; }
+    /// <summary>Extra folders to look in for your apps (besides the one Tether sits in).</summary>
+    public List<string> AppFolders { get; set; } = new();
+    /// <summary>Found apps you chose "Not now" for.</summary>
+    public List<string> DismissedFound { get; set; } = new();
     public string PcId { get; set; } = Guid.NewGuid().ToString("N")[..12];
 }
 
@@ -96,6 +100,12 @@ public sealed record UpdateDto(
 public sealed record UpdateRequest(bool Force, bool? Reopen);
 public sealed record StartMenuItem(string Name, string Path, string Target);
 
+/// <summary>An app Tether found on the PC: "new" (not in the list) or "moved" (a new place for AppId).</summary>
+public sealed record FoundAppDto(string Key, string Name, string Path, string Exe, string Folder, string Version, string Repo,
+    string Kind, string AppId, string AppName);
+public sealed record FoundDto(List<FoundAppDto> Items, bool Scanning, long ScannedAt, List<string> Folders);
+public sealed record KeyRequest(string Key);
+
 public sealed record GpuDto(string Name, double Load, double MemUsedMb, double MemTotalMb, double TempC);
 public sealed record BatteryDto(bool HasBattery, int Percent, bool PluggedIn, bool Charging);
 public sealed record DriveDto(string Name, string Path, string Label, long Free, long Total, string Kind, bool Ready);
@@ -151,6 +161,8 @@ public sealed record MoveStorageRequest(string To);
 [JsonSerializable(typeof(List<UpdateDto>))]
 [JsonSerializable(typeof(UpdateRequest))]
 [JsonSerializable(typeof(List<StartMenuItem>))]
+[JsonSerializable(typeof(FoundDto))]
+[JsonSerializable(typeof(KeyRequest))]
 [JsonSerializable(typeof(SystemDto))]
 [JsonSerializable(typeof(List<ProcDto>))]
 [JsonSerializable(typeof(EndRequest))]

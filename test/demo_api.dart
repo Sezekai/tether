@@ -105,6 +105,25 @@ class DemoApi extends Api {
       ];
 
   @override
+  Future<FoundList> found() async => FoundList.fromJson({
+        'items': [
+          {'key': 'sezekai/orbit', 'name': 'Orbit', 'path': 'E:\\Pictures\\Orbit\\App\\Orbit.exe', 'exe': 'E:\\Pictures\\Orbit\\App\\Orbit.exe', 'folder': 'E:\\Pictures\\Orbit\\App', 'version': '1.0.0', 'repo': 'Sezekai/orbit', 'kind': 'new'},
+          {'key': 'moved:a7:x', 'name': 'Claude', 'path': 'shell:AppsFolder\\Claude_pzs8sxrjxfjjc!Claude', 'exe': 'C:\\Program Files\\WindowsApps\\Claude_1.3.0.0_x64__pzs8sxrjxfjjc\\app\\claude.exe', 'folder': 'Microsoft Store app', 'kind': 'moved', 'appId': 'a7', 'appName': 'claude'},
+        ],
+        'scanning': false,
+        'scannedAt': 0,
+        'folders': ['D:\\Tools'],
+      });
+  @override
+  Future<Result> lookForApps() async => Result(true, 'Looking…');
+  @override
+  Future<Result> useFound(String key) async => Result(true, 'Added.');
+  @override
+  Future<Result> dismissFound(String key) async => Result(true, 'Hidden.');
+  @override
+  Future<Result> setAppFolders(List<String> folders) async => Result(true, 'Saved.');
+
+  @override
   Future<SystemInfo> system() async => SystemInfo.fromJson({
         'cpuName': 'AMD Ryzen 5 5600H with Radeon Graphics',
         'cpu': 23.0,

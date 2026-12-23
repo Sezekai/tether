@@ -183,6 +183,35 @@ class StartMenuItem {
   final String name, path, target;
 }
 
+/// An app Tether found on the PC: new (not in the list yet) or a new place for a listed app whose program has gone.
+class FoundApp {
+  FoundApp.fromJson(Map m)
+      : key = _v(m, 'key', ''),
+        name = _v(m, 'name', ''),
+        path = _v(m, 'path', ''),
+        exe = _v(m, 'exe', ''),
+        folder = _v(m, 'folder', ''),
+        version = _v(m, 'version', ''),
+        repo = _v(m, 'repo', ''),
+        kind = _v(m, 'kind', 'new'),
+        appId = _v(m, 'appId', ''),
+        appName = _v(m, 'appName', '');
+  final String key, name, path, exe, folder, version, repo, kind, appId, appName;
+  bool get moved => kind == 'moved';
+}
+
+class FoundList {
+  FoundList.fromJson(Map m)
+      : items = ((m['items'] as List?) ?? []).map((e) => FoundApp.fromJson(e as Map)).toList(),
+        scanning = _v(m, 'scanning', false),
+        scannedAt = _v(m, 'scannedAt', 0),
+        folders = ((m['folders'] as List?) ?? []).cast<String>();
+  final List<FoundApp> items;
+  final bool scanning;
+  final int scannedAt;
+  final List<String> folders;
+}
+
 class GpuInfo {
   GpuInfo.fromJson(Map m)
       : name = _v(m, 'name', 'GPU'),
