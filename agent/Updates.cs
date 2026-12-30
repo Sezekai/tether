@@ -8,7 +8,7 @@ using System.Text.Json;
 namespace Tether.Agent;
 
 /// <summary>
-/// Updates the PC apps in the list, and Tether itself, from GitHub (app-standards UPDATES.md, kit 1.2).
+/// Updates the PC apps in the list, and Tether itself, from GitHub (app-standards UPDATES.md, kit 1.3).
 ///
 /// An app can be updated when its program folder has an app-info.json (written by its release build):
 /// it names the GitHub repo, the version, the program and how to ask it to close (quitArg, like

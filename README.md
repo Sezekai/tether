@@ -29,7 +29,7 @@ Open, close and watch your PC from your phone.
 
 Tether updates itself and your PC apps: when there's a new version, the **Updates** card on Home (and the Update pill in the PC window's title bar) downloads and installs it, with progress. Settings → About has **Check for updates**. Tether on the PC restarts by itself; on the phone, Android's installer opens.
 
-An app can be updated from Tether when its program folder has an `app-info.json` (see UPDATES.md in app-standards; Tether follows kit 1.2). Tether closes it properly with `<app>.exe --quit`, swaps its `App` folder using the release's own `apply-update.ps1`, and opens it again.
+An app can be updated from Tether when its program folder has an `app-info.json` (see UPDATES.md in app-standards; Tether follows kit 1.3). Tether closes it properly with `<app>.exe --quit`, swaps its `App` folder using the release's own `apply-update.ps1`, and opens it again.
 
 By hand: replace the `App` folder with the new one (quit Tether from the tray first), and install the new APK over the old one. Settings, paired phones and apps are kept.
 

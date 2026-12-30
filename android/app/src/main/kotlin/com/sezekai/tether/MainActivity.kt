@@ -34,7 +34,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        // app_updater.dart: open Android's installer for a downloaded update (kit 1.2; this part is unchanged since kit 1). Uses the
+        // app_updater.dart: open Android's installer for a downloaded update (kit 1.3; this part is unchanged since kit 1). Uses the
         // existing ".files" provider, whose cache path covers the update folder.
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "app_updater").setMethodCallHandler { call, result ->
             try {

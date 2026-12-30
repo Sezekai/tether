@@ -1,3 +1,10 @@
+# Tether 1.2.2
+
+Updates kit 1.3 (app-standards):
+- **Phone:** if Android's installer can't be opened, the error shows and the update stays downloaded. **Install** tries again without downloading it a second time.
+
+---
+
 # Tether 1.2.1
 
 Updates kit 1.2 (app-standards):
