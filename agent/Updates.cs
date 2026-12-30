@@ -8,7 +8,7 @@ using System.Text.Json;
 namespace Tether.Agent;
 
 /// <summary>
-/// Updates the PC apps in the list, and Tether itself, from GitHub (app-standards UPDATES.md, kit 1).
+/// Updates the PC apps in the list, and Tether itself, from GitHub (app-standards UPDATES.md, kit 1.2).
 ///
 /// An app can be updated when its program folder has an app-info.json (written by its release build):
 /// it names the GitHub repo, the version, the program and how to ask it to close (quitArg, like
@@ -521,11 +521,27 @@ public static class Updates
     /// </summary>
     static async Task InstallSelf(State s, string work, string staged, bool fromPhone)
     {
+        // Another app that's being closed or swapped right now is left to finish: cutting it off could
+        // leave that app half-updated. (Downloads are stopped below, once the install has started.)
+        for (int i = 0; i < 300; i++)
+        {
+            var swapping = OthersIn("closing", "installing");
+            if (swapping.Count == 0) break;
+            Set(s, "installing", $"Waiting for {string.Join(", ", swapping)} to finish updating");
+            await Task.Delay(1000);
+        }
+        if (OthersIn("closing", "installing") is { Count: > 0 } still)
+            throw new Exception($"{string.Join(", ", still)} is still updating. Try again once it has finished");
+
         Set(s, "installing", "Restarting Tether on the PC");
-        Log.Info($"Installing Tether {s.Latest}: Tether closes now and starts again in a few seconds.");
         var windows = RunningFrom(Paths.AppDir).Select(p => p.Pid).ToArray();
+        // Quit only once the install has started (UPDATES.md): if the script can't be started, this
+        // throws, Run shows the error, and Tether and its jobs keep running.
         await RunScript(work, Paths.AppDir, staged, "Tether.exe", fromPhone ? "--startup" : "", ResultFile(SelfId),
             windows.Append(Environment.ProcessId).ToArray(), waitScript: false);
+        Log.Info($"Installing Tether {s.Latest}: Tether closes now and starts again in a few seconds.");
+        // It has started: stop other apps' downloads the normal way ("Stopped. Nothing was changed.").
+        foreach (var id in OthersBusyIds()) Cancel(id);
         // Let the phone see "restarting" before the connection drops.
         await Task.Delay(1500);
         Windows.AskToClose(windows);
@@ -535,6 +551,16 @@ public static class Updates
             try { using var pr = Process.GetProcessById(pid); pr.Kill(); } catch { }
         }
         Program.Quit();
+    }
+
+    static List<string> OthersIn(params string[] phases)
+    {
+        lock (Gate) return States.Values.Where(x => x.Id != SelfId && phases.Contains(x.Phase)).Select(x => x.Name).ToList();
+    }
+
+    static List<string> OthersBusyIds()
+    {
+        lock (Gate) return States.Values.Where(x => x.Id != SelfId && x.Cts != null).Select(x => x.Id).ToList();
     }
 
     /// <summary>After Tether restarts from an update: what happened, shown for ten minutes.</summary>

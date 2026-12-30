@@ -1,3 +1,11 @@
+# Tether 1.2.1
+
+Updates kit 1.2 (app-standards):
+- **Phone:** the updater is the kit 1.2 copy. A new Tether version is only offered once its phone file is actually there, so Update can't fail on a release that isn't finished. The tidy-up no longer removes an update that's downloading or waiting to be installed.
+- **PC, when Tether restarts to update itself:** it now starts the install first. Only once that has started does it stop other apps' downloads properly ("Stopped. Nothing was changed."). If another app is being closed or put in place at that moment, Tether waits for it to finish first, rather than cutting it off. If the install can't start, you see the error, and Tether and everything it's doing keep running.
+
+---
+
 # Tether 1.2.0
 
 **Found on this PC**
