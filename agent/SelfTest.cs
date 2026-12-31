@@ -188,6 +188,7 @@ public static class SelfTest
         var badUrl = await http.PostAsync("/open-url", Json(new UrlRequest("file:///C:/Windows/System32/cmd.exe"), J.Default.UrlRequest));
         if (!badUrl.IsSuccessStatusCode) Pass("only web links can be opened on the PC"); else Fail("a non-web link was opened");
 
+        KeptUpdateTest();
         await FindTest(http, local);
         await UpdateTest(http, local);
 
@@ -206,6 +207,28 @@ public static class SelfTest
     /// update must stop without changing anything; Force update must then put 1.1.0 in place.
     /// </summary>
     /// <summary>Following an app whose folder carries its version (Claude), and finding new and moved apps.</summary>
+    /// <summary>Tether's own update that couldn't start is kept for the next try, for that version only.</summary>
+    static void KeptUpdateTest()
+    {
+        var work = Path.Combine(Path.GetTempPath(), "tether-kept-" + Guid.NewGuid().ToString("N")[..6]);
+        try
+        {
+            var staged = Path.Combine(work, "App");
+            Directory.CreateDirectory(staged);
+            File.WriteAllText(Path.Combine(staged, "Tether.exe"), "x");
+            bool noScript = !Updates.KeepForRetry(work, staged, "9.9.9");
+            File.WriteAllText(Path.Combine(staged, "apply-update.ps1"), "x");
+            bool kept = Updates.KeepForRetry(work, staged, "9.9.9");
+            if (noScript && kept && Updates.ReadyStaged(work, "9.9.9") == staged && Updates.ReadyStaged(work, "9.9.10") == null)
+                Pass("a Tether update that couldn't start stays downloaded for the next try (that version only)");
+            else Fail("keeping a Tether update that couldn't start");
+            File.Delete(Path.Combine(staged, "Tether.exe"));
+            if (Updates.ReadyStaged(work, "9.9.9") == null) Pass("a kept update whose files are gone is downloaded again");
+            else Fail("a kept update with missing files was used");
+        }
+        finally { try { Directory.Delete(work, true); } catch { } }
+    }
+
     static async Task FindTest(HttpClient http, HttpClient local)
     {
         if (Versioned.Same(@"C:\Program Files\WindowsApps\Claude_1.0.1.0_x64__pzs8sxrjxfjjc\app\claude.exe", @"C:\Program Files\WindowsApps\Claude_1.3.12.0_x64__pzs8sxrjxfjjc\app\claude.exe")

@@ -1,3 +1,9 @@
+# Tether 1.2.3
+
+- **Tether on the PC updating itself:** if its install can't start, Tether shows why, keeps running, and keeps the update it downloaded. Pressing **Update** again installs it straight away without downloading it a second time, as the updates kit asks of every app. The kept update is only used for that version and only if its files are all there. Otherwise Tether downloads it again.
+
+---
+
 # Tether 1.2.2
 
 Updates kit 1.3 (app-standards):

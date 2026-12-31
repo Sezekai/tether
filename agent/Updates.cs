@@ -312,6 +312,15 @@ public static class Updates
         var ct = s.Cts!.Token;
         try
         {
+            // Tether itself: an update whose install couldn't start was kept, so use it again.
+            if (s.Id == SelfId && ReadyStaged(work, s.Latest) is { } kept)
+            {
+                Set(s, "checking", "Using the update already downloaded");
+                Log.Info($"Using Tether {s.Latest}, downloaded before.");
+                await InstallSelfOrKeep(s, work, kept, fromPhone);
+                return;
+            }
+
             // ---- Download and check ----
             if (Directory.Exists(work)) Directory.Delete(work, true); // Tether's own working folder from an earlier try
             Directory.CreateDirectory(work);
@@ -331,7 +340,7 @@ public static class Updates
             File.Delete(zip);
             ct.ThrowIfCancellationRequested();
 
-            if (s.Id == SelfId) { await InstallSelf(s, work, staged, fromPhone); return; }
+            if (s.Id == SelfId) { await InstallSelfOrKeep(s, work, staged, fromPhone); return; }
 
             // ---- Close the app properly ----
             var running = RunningFrom(s.Folder, s.Names);
@@ -551,6 +560,51 @@ public static class Updates
             try { using var pr = Process.GetProcessById(pid); pr.Kill(); } catch { }
         }
         Program.Quit();
+    }
+
+    /// <summary>
+    /// Updates Tether itself. If the install couldn't start, Tether keeps running, shows why, and keeps
+    /// the download, so pressing Update again installs it without downloading it a second time (kit 1.3).
+    /// </summary>
+    static async Task InstallSelfOrKeep(State s, string work, string staged, bool fromPhone)
+    {
+        try
+        {
+            await InstallSelf(s, work, staged, fromPhone);
+        }
+        catch (Exception ex)
+        {
+            bool kept = KeepForRetry(work, staged, s.Latest);
+            Finish(s, false, $"Tether couldn't restart to update: {ex.Message.TrimEnd('.')}. Nothing was changed, and Tether keeps running. "
+                + (kept ? $"{s.Latest} stays downloaded: press Update to try again." : "Press Update to try again."));
+        }
+    }
+
+    const string ReadyMark = "ready-version.txt";
+
+    /// <summary>Marks a downloaded, checked update of Tether as ready to install again. False if its files are gone.</summary>
+    internal static bool KeepForRetry(string work, string staged, string version)
+    {
+        try
+        {
+            if (!File.Exists(Path.Combine(staged, "Tether.exe")) || !File.Exists(Path.Combine(staged, "apply-update.ps1"))) return false;
+            File.WriteAllText(Path.Combine(work, ReadyMark), version);
+            return true;
+        }
+        catch { return false; }
+    }
+
+    /// <summary>The kept update's App folder, if one for this version is there with its files; otherwise null.</summary>
+    internal static string? ReadyStaged(string work, string version)
+    {
+        try
+        {
+            var mark = Path.Combine(work, ReadyMark);
+            var staged = Path.Combine(work, "App");
+            if (!File.Exists(mark) || File.ReadAllText(mark).Trim() != version) return null;
+            return File.Exists(Path.Combine(staged, "Tether.exe")) && File.Exists(Path.Combine(staged, "apply-update.ps1")) ? staged : null;
+        }
+        catch { return null; }
     }
 
     static List<string> OthersIn(params string[] phases)
